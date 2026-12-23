@@ -8,9 +8,17 @@
 
 # Think Decision — Multi-Expert MCDM Decision Support System
 
-Think Decision is a web-based, multi-expert **Multi-Criteria Decision Making (MCDM)** platform. A case creator defines a decision problem (goal, criteria, sub-criteria, alternatives, or ISM elements), invites domain experts, collects independent judgments without cross-expert bias, and synthesizes group priorities, rankings, consistency metrics, and sensitivity analyses.
+Think Decision is a **Web and Native Desktop (Windows & macOS)** multi-expert **Multi-Criteria Decision Making (MCDM)** platform. A case creator defines a decision problem (goal, criteria, sub-criteria, alternatives, or ISM elements), invites domain experts, collects independent judgments without cross-expert bias, and synthesizes group priorities, rankings, consistency metrics, and sensitivity analyses.
 
-The web interface is bilingual (**English by default**, with an instant **ID / EN** toggle in the top bar).
+Both the web and desktop interfaces are bilingual (**English by default**, with an instant **ID / EN** toggle in the top bar).
+
+## Desktop App (Windows & macOS — Rust + SQLite)
+
+Think Decision is available as a lightweight, installable native desktop application built with **Rust (Tauri v2)** and **local-first SQLite** — no Docker, Node.js, or internet connection required:
+
+- **Download Installers:** [GitHub Releases](https://github.com/thabedtholibb/thinkdecision/releases) — Windows (`.exe` / `.msi`, 64-bit) and macOS (Apple Silicon & Intel `.dmg`).
+- **Pure-Rust MCDM Engine (`thinkdecision-core`)** — AHP, Fuzzy AHP, ANP, Fuzzy ANP, ISM, and MICMAC run locally with identical mathematical parity.
+- **Offline & Online Collaboration** — Exchange blind `.tdec` / `.tdec-resp` files with SHA-256 verification offline, launch a **Local LAN FGD Session** (embedded Axum server) over Wi-Fi, or **Sync Online** to your cloud backend whenever needed.
 
 ## Supported Methods
 
@@ -35,6 +43,9 @@ The web interface is bilingual (**English by default**, with an instant **ID / E
 ## Project Structure
 
 ```text
+crates/                Rust workspace: thinkdecision-core (MCDM engine) & thinkdecision-storage (SQLite + .tdec)
+desktop/               Tauri v2 native desktop app (Windows & macOS) + offline Vite UI bundle
+e2e/                   Playwright E2E test suite covering both Web and Desktop UI
 backend/               Node.js / Express + Supabase REST API (/api/v1, port 3000)
 frontend/              React (no-build, Babel standalone) — DecideAI.html (port 8000)
 supabase/migrations/   PostgreSQL schema and incremental migrations (run in filename order)

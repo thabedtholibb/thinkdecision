@@ -8,9 +8,17 @@
 
 # Think Decision — Sistem Pendukung Keputusan MCDM Multi-Pakar
 
-Think Decision adalah platform **Multi-Criteria Decision Making (MCDM)** berbasis web untuk pengambilan keputusan multi-pakar. Pembuat kasus (*creator*) menyusun masalah keputusan (tujuan, kriteria, sub-kriteria, alternatif, atau elemen ISM), mengundang pakar, mengumpulkan penilaian secara independen tanpa saling memengaruhi, lalu mensintesis bobot prioritas, peringkat alternatif, analisis konsistensi, dan analisis sensitivitas.
+Think Decision adalah platform **Multi-Criteria Decision Making (MCDM)** multi-pakar yang tersedia dalam versi **Web dan Aplikasi Desktop Native (Windows & macOS)**. Pembuat kasus (*creator*) menyusun masalah keputusan (tujuan, kriteria, sub-kriteria, alternatif, atau elemen ISM), mengundang pakar, mengumpulkan penilaian secara independen tanpa saling memengaruhi, lalu mensintesis bobot prioritas, peringkat alternatif, analisis konsistensi, dan analisis sensitivitas.
 
-Antarmuka web tersedia dalam dua bahasa (**Bahasa Inggris sebagai default**, dengan tombol pengalih **ID / EN** di bilah atas).
+Antarmuka web maupun desktop tersedia dalam dua bahasa (**Bahasa Inggris sebagai default**, dengan tombol pengalih **ID / EN** di bilah atas).
+
+## Aplikasi Desktop (Windows & macOS — Rust + SQLite)
+
+Think Decision kini tersedia sebagai aplikasi desktop native yang ringan dan langsung siap instal, dibangun dengan **Rust (Tauri v2)** dan **SQLite (*local-first*)** tanpa memerlukan Docker, Node.js, maupun koneksi internet:
+
+- **Unduh Installer:** [GitHub Releases](https://github.com/thabedtholibb/thinkdecision/releases) — Windows (`.exe` / `.msi`, 64-bit) dan macOS (Apple Silicon & Intel `.dmg`).
+- **Engine MCDM Pure Rust (`thinkdecision-core`)** — AHP, Fuzzy AHP, ANP, Fuzzy ANP, ISM, dan MICMAC berjalan lokal dengan akurasi matematis identik.
+- **Kolaborasi Offline & Online** — Tukar paket file `.tdec` / `.tdec-resp` secara offline (dengan verifikasi SHA-256), jalankan **Sesi FGD LAN Lokal** (server Axum tertanam) di Wi-Fi yang sama, atau **Sinkronisasi Cloud** opsional ke server online.
 
 ## Metode yang Didukung
 
@@ -35,6 +43,9 @@ Antarmuka web tersedia dalam dua bahasa (**Bahasa Inggris sebagai default**, den
 ## Struktur Proyek
 
 ```text
+crates/                Workspace Rust: thinkdecision-core (engine MCDM) & thinkdecision-storage (SQLite + .tdec)
+desktop/               Aplikasi desktop native Tauri v2 (Windows & macOS) + bundel Vite offline
+e2e/                   Suite pengujian E2E Playwright untuk versi Web dan Desktop
 backend/               REST API Node.js / Express + Supabase (/api/v1, port 3000)
 frontend/              React (no-build, Babel standalone) — DecideAI.html (port 8000)
 supabase/migrations/   Skema PostgreSQL dan migrasi bertahap (jalankan berurutan)
