@@ -38,6 +38,7 @@ target/
 **/target/
 desktop/ui/dist/
 desktop/src-tauri/gen/
+dist-installers/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
