@@ -46,7 +46,7 @@ function ExpertTutorials({ method = 'AHP' }) {
               <div className="text-[12px] text-yellow-900/80 dark:text-yellow-100/80">{tx("Boleh lanjut")}</div>
             </div>
             <div className="flex items-center gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800">
-              <div className="text-[13px] font-semibold text-red-700 dark:text-red-100">CR > 0.15</div>
+              <div className="text-[13px] font-semibold text-red-700 dark:text-red-100">CR &gt; 0.15</div>
               <div className="text-[12px] text-red-900/80 dark:text-red-100/80">{tx("Perlu diperbaiki")}</div>
             </div>
           </div>
@@ -264,7 +264,7 @@ function CreatorTutorials({ method = 'AHP' }) {
             <li>{tx("✓ Keputusan SANGAT penting (nilai tinggi)")}</li>
             <li>{tx("✓ Ada KEDUA: uncertainty & dependensi")}</li>
             <li>{tx("✓ Pakar senior tersedia")}</li>
-            <li>✓ Quality > Speed</li>
+            <li>✓ Quality &gt; Speed</li>
           </ul>
         </div>
       ),

@@ -1,0 +1,11 @@
+[package]
+name = "thinkdecision-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Rust MCDM engine for Think Decision (AHP, Fuzzy AHP, ANP, Fuzzy ANP, ISM, MICMAC)"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

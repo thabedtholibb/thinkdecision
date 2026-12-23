@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { font-family: 'Inter', system-ui, sans-serif; }
+.font-serif { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.025em; }
+.font-display { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.03em; }
+
+.placeholder-stripes {
+  background-image: repeating-linear-gradient(135deg, rgba(99,102,241,0.08) 0 8px, transparent 8px 16px);
+}
+.dark .placeholder-stripes {
+  background-image: repeating-linear-gradient(135deg, rgba(165,180,252,0.10) 0 8px, transparent 8px 16px);
+}
+
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=range] { accent-color: #6366f1; }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+.anim-fade { animation: fadeIn .15s ease-out both; }

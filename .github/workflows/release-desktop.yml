@@ -1,0 +1,76 @@
+name: Release Think Decision Desktop (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-rust-core:
+    name: Test Rust Core & SQLite Storage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Run Rust unit & integration tests
+        run: cargo test -p thinkdecision-core -p thinkdecision-storage
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.platform }})
+    needs: test-rust-core
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install desktop UI dependencies
+        run: npm --prefix desktop/ui ci
+
+      - name: Build & bundle Tauri v2 installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop/src-tauri
+          tagName: v__VERSION__
+          releaseName: 'Think Decision v__VERSION__'
+          releaseBody: 'Installable desktop builds for Windows (.msi / .exe) and macOS (.dmg).'
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}-${{ strategy.job-index }}
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+            target/*/release/bundle/dmg/*.dmg
+            target/release/bundle/dmg/*.dmg
+          if-no-files-found: warn

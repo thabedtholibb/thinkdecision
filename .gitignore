@@ -32,3 +32,12 @@ supabase/.temp/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Rust / Tauri / Vite build outputs
+target/
+**/target/
+desktop/ui/dist/
+desktop/src-tauri/gen/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

@@ -715,8 +715,6 @@ const UI_TEXT = {
     'Perubahan tersimpan, tetapi undangan gagal untuk:': 'Changes saved, but invitations failed for:',
     'Kasus dipublikasikan, tetapi undangan gagal untuk:': 'Case published, but invitations failed for:',
     'Memeriksa sesi...': 'Checking session...',
-    'memengaruhi': 'influences',
-    'bobot': 'weight',
     'Review & Analisis': 'Review & Analysis',
     'Keputusan': 'Decision',
     'Export & Dokumentasi': 'Export & Documentation',

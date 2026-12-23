@@ -1,0 +1,111 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MethodMeta {
+    pub code: String,
+    pub label: String,
+    pub description: String,
+    pub family: String,
+    pub structure_tier: String,
+    pub judgment_shape: Option<String>,
+    pub consistency_kind: String,
+    pub result_shape: String,
+    pub max_elements: usize,
+    pub is_selectable: bool,
+    pub derived_from: Option<String>,
+    pub sort_order: i32,
+}
+
+pub fn normalize_code(raw: &str) -> String {
+    let norm = raw.trim().to_uppercase().replace([' ', '-'], "_");
+    norm
+}
+
+pub fn list_methods() -> Vec<MethodMeta> {
+    vec![
+        MethodMeta {
+            code: "AHP".into(),
+            label: "AHP".into(),
+            description: "Analytic Hierarchy Process: Saaty-scale pairwise comparisons producing alternative rankings.".into(),
+            family: "pairwise_ratio".into(),
+            structure_tier: "two_tier".into(),
+            judgment_shape: Some("ratio_matrix".into()),
+            consistency_kind: "cr".into(),
+            result_shape: "ranking".into(),
+            max_elements: 20,
+            is_selectable: true,
+            derived_from: None,
+            sort_order: 10,
+        },
+        MethodMeta {
+            code: "ANP".into(),
+            label: "ANP".into(),
+            description: "Analytic Network Process: like AHP with inter-criteria dependencies.".into(),
+            family: "pairwise_ratio".into(),
+            structure_tier: "two_tier".into(),
+            judgment_shape: Some("ratio_matrix".into()),
+            consistency_kind: "cr".into(),
+            result_shape: "network_ranking".into(),
+            max_elements: 20,
+            is_selectable: true,
+            derived_from: None,
+            sort_order: 20,
+        },
+        MethodMeta {
+            code: "FUZZY_AHP".into(),
+            label: "Fuzzy AHP".into(),
+            description: "AHP with Triangular Fuzzy Numbers (TFN) to capture judgment uncertainty.".into(),
+            family: "pairwise_ratio".into(),
+            structure_tier: "two_tier".into(),
+            judgment_shape: Some("fuzzy_ratio_matrix".into()),
+            consistency_kind: "cr".into(),
+            result_shape: "ranking".into(),
+            max_elements: 20,
+            is_selectable: true,
+            derived_from: None,
+            sort_order: 30,
+        },
+        MethodMeta {
+            code: "FUZZY_ANP".into(),
+            label: "Fuzzy ANP".into(),
+            description: "ANP with Triangular Fuzzy Numbers (TFN).".into(),
+            family: "pairwise_ratio".into(),
+            structure_tier: "two_tier".into(),
+            judgment_shape: Some("fuzzy_ratio_matrix".into()),
+            consistency_kind: "cr".into(),
+            result_shape: "network_ranking".into(),
+            max_elements: 20,
+            is_selectable: true,
+            derived_from: None,
+            sort_order: 40,
+        },
+        MethodMeta {
+            code: "ISM".into(),
+            label: "ISM".into(),
+            description: "Interpretive Structural Modelling: maps influence relations between elements into a level hierarchy.".into(),
+            family: "structural".into(),
+            structure_tier: "single_tier".into(),
+            judgment_shape: Some("binary_relation_matrix".into()),
+            consistency_kind: "consensus".into(),
+            result_shape: "level_partition".into(),
+            max_elements: 40,
+            is_selectable: true,
+            derived_from: None,
+            sort_order: 50,
+        },
+        MethodMeta {
+            code: "MICMAC".into(),
+            label: "MICMAC".into(),
+            description: "Analysis of driving power and dependence power from ISM results.".into(),
+            family: "structural".into(),
+            structure_tier: "single_tier".into(),
+            judgment_shape: None,
+            consistency_kind: "none".into(),
+            result_shape: "quadrant_scatter".into(),
+            max_elements: 40,
+            is_selectable: false,
+            derived_from: Some("ISM".into()),
+            sort_order: 60,
+        },
+    ]
+}
