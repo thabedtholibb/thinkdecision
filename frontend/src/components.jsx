@@ -247,45 +247,52 @@ function Avatar({ name = '', color = '#6366f1', size = 32 }) {
 // ------------------------------------------------------------
 function Sidebar({ items, active, onChange, footer, isOpen = true, onToggle }) {
   const { t } = useLanguage();
+  const [internalOpen, setInternalOpen] = useState(isOpen);
+  const open = typeof onToggle === "function" ? isOpen : internalOpen;
+  const handleToggle = typeof onToggle === "function" ? onToggle : () => setInternalOpen(o => !o);
   return (
     <>
       <aside className={classNames(
-        'shrink-0 relative z-30 border-r border-ink-200 dark:border-ink-800 bg-gradient-to-b from-brand-50 to-white dark:from-brand-950/20 dark:to-ink-900 flex flex-col transition-all duration-200',
-        isOpen ? 'w-[240px]' : 'w-16'
+        'shrink-0 relative z-30 border-r border-ink-200 dark:border-ink-800 bg-gradient-to-b from-brand-50 to-white dark:from-brand-950/20 dark:to-ink-900 flex flex-col transition-[width] duration-200 ease-out overflow-hidden',
+        open ? 'w-[240px]' : 'w-16'
       )}>
-        <div className={classNames('px-5 py-4 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between')}>
-          {isOpen && <Logo />}
-          <button onClick={onToggle} className={classNames(
-            'w-8 h-8 grid place-items-center rounded-lg hover:bg-ink-100 dark:hover:bg-ink-800 text-ink-600 dark:text-ink-300 transition',
-            !isOpen && 'mx-auto'
-          )} title={isOpen ? t('sidebar.closeSidebar') : t('sidebar.openSidebar')}>
-            <Icon name={isOpen ? 'chevronL' : 'chevronR'} className="w-4 h-4" />
+        <div className={classNames('h-16 px-4 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between whitespace-nowrap')}>
+          {open && <Logo />}
+          <button onClick={handleToggle} className={classNames(
+            'w-8 h-8 shrink-0 grid place-items-center rounded-lg hover:bg-ink-100 dark:hover:bg-ink-800 text-ink-600 dark:text-ink-300 transition',
+            !open && 'mx-auto'
+          )} title={open ? t('sidebar.closeSidebar') : t('sidebar.openSidebar')}>
+            <Icon name={open ? 'chevronL' : 'chevronR'} className="w-4 h-4" />
           </button>
         </div>
-        <nav className="p-3 space-y-0.5 flex-1">
-          {items.map(it => (
-            <button key={it.id} onClick={() => onChange(it.id)} title={isOpen ? '' : it.label}
-              className={classNames(
-                'w-full flex items-center gap-1.5 pl-3 pr-3 h-9 rounded-lg text-[13.5px] font-medium transition justify-start',
-                active === it.id
-                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
-                  : 'text-ink-600 dark:text-ink-300 hover:bg-ink-50 dark:hover:bg-ink-800/60',
-              )}>
-              <Icon name={it.icon} className="w-4 h-4 shrink-0" />
-              {isOpen && (
-                <>
-                  <span className="truncate">{it.label}</span>
-                  {it.badge != null && (
-                    <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 shrink-0">
-                      {it.badge}
-                    </span>
-                  )}
-                </>
-              )}
-            </button>
-          ))}
+        <nav className="p-3 space-y-0.5 flex-1 overflow-y-auto overflow-x-hidden">
+          {items.map(it => {
+            const label = it.label ?? (it.labelKey ? t(it.labelKey) : "");
+            return (
+              <button key={it.id} onClick={() => onChange(it.id)} title={open ? '' : label}
+                className={classNames(
+                  'w-full flex items-center gap-2.5 h-9 rounded-lg text-[13.5px] font-medium transition whitespace-nowrap',
+                  open ? 'justify-start px-3' : 'justify-center px-0',
+                  active === it.id
+                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
+                    : 'text-ink-600 dark:text-ink-300 hover:bg-ink-50 dark:hover:bg-ink-800/60',
+                )}>
+                <Icon name={it.icon} className="w-4 h-4 shrink-0" />
+                {open && (
+                  <>
+                    <span className="truncate">{label}</span>
+                    {it.badge != null && (
+                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 shrink-0">
+                        {it.badge}
+                      </span>
+                    )}
+                  </>
+                )}
+              </button>
+            );
+          })}
         </nav>
-        {isOpen && footer}
+        {open && footer}
       </aside>
     </>
   );
