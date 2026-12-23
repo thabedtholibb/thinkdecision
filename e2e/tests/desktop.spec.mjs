@@ -1,0 +1,157 @@
+import { test, expect } from '../fixtures.mjs';
+
+// Injects a deterministic mock of Tauri v2's __TAURI_INTERNALS__.invoke
+// backed by an in-memory SQLite-equivalent store so we can E2E-test the
+// entire Desktop Vite bundle (offline mode, .tdec export, LAN FGD, Sidebar, TrueFocus).
+async function injectTauriMock(page) {
+  await page.addInitScript(() => {
+    const state = {
+      profile: {
+        id: 'local-user-1',
+        name: 'Local Researcher',
+        email: 'local@thinkdecision.app',
+        institution: 'Local Workspace',
+        role: 'creator',
+        default_method: 'AHP',
+        is_local_profile: true,
+      },
+      cases: [
+        {
+          id: 'local-case-1',
+          creator_id: 'local-user-1',
+          name: 'Supplier Selection AHP',
+          description: 'Offline SQLite test case',
+          objective: 'Choose best supplier',
+          goal_name: 'Supplier Selection AHP',
+          method: 'AHP',
+          status: 'active',
+          deadline: '2026-12-31T23:59:00Z',
+          method_config: {},
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          totalExperts: 1,
+          completedExperts: 0,
+          collaboration_mode: 'offline',
+          criteria: [
+            { id: 'c1', name: 'Price', level: 1 },
+            { id: 'c2', name: 'Quality', level: 1 },
+          ],
+          alternatives: [
+            { id: 'a1', name: 'Vendor A' },
+            { id: 'a2', name: 'Vendor B' },
+          ],
+          dependencies: [],
+          experts: [],
+        },
+      ],
+      lanActive: false,
+    };
+
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (cmd, args = {}) => {
+        switch (cmd) {
+          case 'cmd_get_local_profile':
+            return state.profile;
+          case 'cmd_switch_local_role':
+            state.profile = { ...state.profile, role: args.role || 'creator' };
+            return state.profile;
+          case 'cmd_list_methods':
+            return [
+              { code: 'AHP', label: 'AHP', description: 'Analytic Hierarchy Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+              { code: 'ANP', label: 'ANP', description: 'Analytic Network Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+              { code: 'FUZZY_AHP', label: 'Fuzzy AHP', description: 'Fuzzy AHP', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+              { code: 'FUZZY_ANP', label: 'Fuzzy ANP', description: 'Fuzzy ANP', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+              { code: 'ISM', label: 'ISM', description: 'Interpretive Structural Modelling', is_selectable: true, structure_tier: 'single_tier', max_elements: 40 },
+            ];
+          case 'cmd_list_cases':
+            return state.cases;
+          case 'cmd_get_case_detail':
+            return state.cases.find((c) => c.id === args.caseId) || state.cases[0];
+          case 'cmd_create_case': {
+            const c = { id: `local-case-${state.cases.length + 1}`, ...args.input, totalExperts: 0, completedExperts: 0, status: 'active' };
+            state.cases.unshift(c);
+            return c;
+          }
+          case 'cmd_list_experts':
+            return [];
+          case 'cmd_export_case_package':
+            return JSON.stringify({ schema_version: 1, case_id: args.caseId, checksum_sha256: 'deadbeef' });
+          case 'cmd_start_lan_session':
+            state.lanActive = true;
+            return { url: `http://192.168.1.42:${args.port || 8787}`, case_id: args.caseId, port: args.port || 8787 };
+          case 'cmd_stop_lan_session':
+            state.lanActive = false;
+            return null;
+          default:
+            return null;
+        }
+      },
+    };
+  });
+}
+
+test.describe('Desktop Version (Vite + Tauri IPC Mock)', () => {
+  test('renders Landing cleanly without Download Card and TrueFocus does not overlap hero card', async ({ page, pageErrors }) => {
+    await injectTauriMock(page);
+    await page.goto('/');
+
+    // Main app mounted (not blank white!)
+    await expect(page.getByRole('button', { name: /Sign in as Case Creator/i })).toBeVisible();
+
+    // Desktop Download Card must be hidden inside Tauri desktop
+    await expect(page.getByTestId('desktop-download-card')).toHaveCount(0);
+
+    // TrueFocus CSS loaded: words have flex-wrap and do not collide with workflow card
+    const wordsContainer = page.locator('.true-focus-words');
+    await expect(wordsContainer).toBeVisible();
+    const flexWrap = await wordsContainer.evaluate((el) => getComputedStyle(el).flexWrap);
+    expect(flexWrap).toBe('wrap');
+
+    const h1Box = await page.locator('h1').boundingBox();
+    const cardBox = await page.locator('main .anim-float').boundingBox();
+    expect(h1Box.x + h1Box.width).toBeLessThanOrEqual(cardBox.x + 20);
+  });
+
+  test('Desktop Collaboration Hub works (Offline .tdec + Local LAN FGD) and Sidebar animates cleanly', async ({ page, pageErrors }) => {
+    await injectTauriMock(page);
+    await page.goto('/');
+
+    // Enter Creator flow in Local SQLite mode (no real server needed)
+    await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await page.locator('input[name="email"]').fill('local@thinkdecision.app');
+    await page.locator('input[name="password"]').fill('123456');
+    await page.getByRole('button', { name: /Sign in/i }).last().click();
+
+    // Dashboard renders local SQLite case & intact Sidebar
+    await expect(page.getByText('Supplier Selection AHP')).toBeVisible();
+    const aside = page.locator('aside');
+    await expect(aside).toContainText('Dashboard');
+    await expect(aside).toContainText('My Cases');
+
+    // Open New Case Wizard and wait for screen transition to complete before toggling Sidebar
+    await page.getByRole('button', { name: /New Case/i }).click();
+    await expect(page.locator('h1')).toContainText(/Create New Case/i);
+    await expect(page.locator('aside')).toContainText('My Cases');
+    const toggleBtn = page.locator('aside button[title*="sidebar" i]');
+    await toggleBtn.click();
+    await page.waitForTimeout(260);
+    expect((await page.locator('aside').boundingBox()).width).toBeLessThanOrEqual(72);
+    await toggleBtn.click();
+    await page.waitForTimeout(260);
+    await expect(page.locator('aside')).toContainText('My Cases');
+
+    // Open Desktop Collaboration Hub pill
+    await page.getByRole('button', { name: /Local SQLite \(Offline\)/i }).click();
+    await expect(page.getByText('Desktop Collaboration Hub')).toBeVisible();
+
+    // Start & Stop Local LAN FGD session
+    await page.getByRole('button', { name: /Start Local Session/i }).click();
+    await expect(page.getByText('http://192.168.1.42:8787', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Stop Session/i }).click();
+    await expect(page.getByText('LAN session stopped.')).toBeVisible();
+
+    // Close hub
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByText('Desktop Collaboration Hub')).toBeHidden();
+  });
+});

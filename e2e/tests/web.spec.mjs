@@ -1,0 +1,159 @@
+import { test, expect } from '../fixtures.mjs';
+
+const MOCK_CREATOR = {
+  id: 'u-creator-1',
+  name: 'Dr. Jane Doe',
+  email: 'creator@example.com',
+  institution: 'IPB University',
+  role: 'creator',
+  default_method: 'AHP',
+};
+
+const MOCK_EXPERT = {
+  id: 'u-expert-1',
+  name: 'Prof. Budi',
+  email: 'expert@example.com',
+  institution: 'ITB',
+  role: 'expert',
+};
+
+const MOCK_CASES = [
+  {
+    id: 'case-1',
+    name: 'E-Learning Platform Selection',
+    description: 'Select the best LMS for faculty',
+    method: 'AHP',
+    status: 'active',
+    deadline: '2026-12-31T23:59:00Z',
+    totalExperts: 2,
+    completedExperts: 1,
+    criteria: [
+      { id: 'c1', name: 'Cost', level: 1 },
+      { id: 'c2', name: 'Usability', level: 1 },
+    ],
+    alternatives: [
+      { id: 'a1', name: 'Moodle' },
+      { id: 'a2', name: 'Canvas' },
+    ],
+    experts: [],
+  },
+];
+
+async function mockWebApi(page, activeUser = null) {
+  let currentUser = activeUser;
+  await page.route('**/api/v1/**', async (route) => {
+    const url = route.request().url();
+    const method = route.request().method();
+
+    if (url.endsWith('/users/me')) {
+      if (!currentUser) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Unauthorized' }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: currentUser }) });
+    }
+    if (url.endsWith('/auth/login/creator') && method === 'POST') {
+      currentUser = MOCK_CREATOR;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { user: MOCK_CREATOR } }) });
+    }
+    if (url.endsWith('/auth/login/expert') && method === 'POST') {
+      currentUser = MOCK_EXPERT;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { user: MOCK_EXPERT } }) });
+    }
+    if (url.endsWith('/auth/logout')) {
+      currentUser = null;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
+    }
+    if (url.includes('/cases') && method === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: MOCK_CASES }) });
+    }
+    if (url.includes('/experts/dashboard')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: MOCK_CASES }) });
+    }
+    if (url.includes('/experts')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [MOCK_EXPERT] }) });
+    }
+    if (url.includes('/notifications')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+    }
+    if (url.includes('/methods')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: [
+            { code: 'AHP', label: 'AHP', description: 'Analytic Hierarchy Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+            { code: 'ISM', label: 'ISM', description: 'Interpretive Structural Modelling', is_selectable: true, structure_tier: 'single_tier', max_elements: 40 },
+          ],
+        }),
+      });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) });
+  });
+}
+
+test.describe('Web Version (DecideAI.html)', () => {
+  test('renders Landing in English by default with Desktop Download Card and switches to Indonesian', async ({ page, pageErrors }) => {
+    await mockWebApi(page, null);
+    await page.goto('/DecideAI.html');
+
+    // Default English landing copy (allow extra time for cold Babel standalone compile)
+    await expect(page.getByRole('button', { name: /Sign in as Case Creator/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sign in as Expert/i })).toBeVisible();
+
+    // Desktop Download Card must be visible on Web with Windows & macOS links
+    const dlCard = page.getByTestId('desktop-download-card');
+    await expect(dlCard).toBeVisible();
+    await expect(dlCard).toContainText('Download Think Decision Desktop');
+    await expect(page.getByTestId('download-windows')).toHaveAttribute('href', /github\.com\/thabedtholibb\/thinkdecision\/releases/);
+    await expect(page.getByTestId('download-macos')).toHaveAttribute('href', /github\.com\/thabedtholibb\/thinkdecision\/releases/);
+
+    // TrueFocus headline must wrap cleanly and not collide with the workflow card
+    const h1Box = await page.locator('h1').boundingBox();
+    const cardBox = await page.locator('main .anim-float').boundingBox();
+    expect(h1Box).not.toBeNull();
+    expect(cardBox).not.toBeNull();
+    expect(h1Box.x + h1Box.width).toBeLessThanOrEqual(cardBox.x + 20);
+
+    // Switch to Bahasa Indonesia
+    await page.getByRole('button', { name: 'ID', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Masuk sebagai Pembuat Kasus/i })).toBeVisible();
+    await expect(dlCard).toContainText('Unduh Think Decision Desktop');
+    await expect(page.getByTestId('download-windows')).toContainText('Unduh untuk Windows');
+    await expect(page.getByTestId('download-macos')).toContainText('Unduh untuk macOS');
+  });
+
+  test('Creator login, Sidebar labels & collapse/expand animation, and Case Wizard work cleanly', async ({ page, pageErrors }) => {
+    await mockWebApi(page, MOCK_CREATOR);
+    await page.goto('/DecideAI.html');
+
+    await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await page.locator('input[name="email"]').fill('creator@example.com');
+    await page.locator('input[name="password"]').fill('password123');
+    await page.getByRole('button', { name: /Sign in/i }).last().click();
+
+    // Creator dashboard + Sidebar labels visible
+    const aside = page.locator('aside');
+    await expect(aside).toBeVisible();
+    await expect(aside).toContainText('Dashboard');
+    await expect(aside).toContainText('My Cases');
+    await expect(aside).toContainText('Experts');
+
+    // Sidebar collapse -> width shrinks to 64px, expand -> returns to 240px with labels
+    const expandedWidth = (await aside.boundingBox()).width;
+    expect(expandedWidth).toBeGreaterThanOrEqual(230);
+
+    await aside.locator('button[title*="sidebar" i]').click();
+    await page.waitForTimeout(260);
+    const collapsedWidth = (await aside.boundingBox()).width;
+    expect(collapsedWidth).toBeLessThanOrEqual(72);
+
+    await aside.locator('button[title*="sidebar" i]').click();
+    await page.waitForTimeout(260);
+    await expect(aside).toContainText('My Cases');
+
+    // Open New Case Wizard — verify Sidebar labels are ALSO rendered in Wizard (previously blank!)
+    await page.getByRole('button', { name: /New Case/i }).click();
+    await expect(page.locator('aside')).toContainText('My Cases');
+    await expect(page.locator('aside')).toContainText('Experts');
+    await expect(page.locator('h1')).toContainText(/Create New Case/i);
+  });
+});

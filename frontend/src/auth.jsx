@@ -83,6 +83,52 @@ function Landing({ go }) {
         </div>
       </main>
 
+      {!(typeof window !== "undefined" && window.__TAURI_INTERNALS__) && (
+        <section className="px-8 lg:px-16 pb-10" data-testid="desktop-download-card">
+          <Card className="p-6 sm:p-7 border border-brand-200/70 dark:border-brand-900/60 bg-gradient-to-br from-brand-50/70 via-white to-sky-50/50 dark:from-brand-950/30 dark:via-ink-900 dark:to-sky-950/20 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="max-w-xl">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300">
+                {t("landing.downloadBadge")}
+              </span>
+              <h2 className="font-display text-[22px] sm:text-[26px] text-ink-900 dark:text-ink-50 mt-2.5">
+                {t("landing.downloadTitle")}
+              </h2>
+              <p className="text-[13.5px] text-ink-600 dark:text-ink-300 mt-1 leading-relaxed">
+                {t("landing.downloadDesc")}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <a
+                href="https://github.com/thabedtholibb/thinkdecision/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="download-windows"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl bg-ink-900 dark:bg-white text-white dark:text-ink-900 hover:bg-brand-600 dark:hover:bg-brand-100 shadow-sm transition"
+              >
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.2L21 3V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21L11.5 19.8V12.5Z"/></svg>
+                <div className="text-left leading-tight">
+                  <div className="text-[13px] font-semibold">{t("landing.downloadWindows")}</div>
+                  <div className="text-[11px] opacity-75">{t("landing.downloadWindowsSub")}</div>
+                </div>
+              </a>
+              <a
+                href="https://github.com/thabedtholibb/thinkdecision/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="download-macos"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white dark:bg-ink-800 text-ink-900 dark:text-ink-50 border border-ink-200 dark:border-ink-700 hover:border-brand-500 shadow-sm transition"
+              >
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+                <div className="text-left leading-tight">
+                  <div className="text-[13px] font-semibold">{t("landing.downloadMac")}</div>
+                  <div className="text-[11px] text-ink-500 dark:text-ink-400">{t("landing.downloadMacSub")}</div>
+                </div>
+              </a>
+            </div>
+          </Card>
+        </section>
+      )}
+
       <footer className="px-8 lg:px-16 py-4 border-t border-ink-200 dark:border-ink-800 text-[12px] text-ink-500 flex items-center justify-between">
         <span>© 2026 Think Decision</span>
       </footer>

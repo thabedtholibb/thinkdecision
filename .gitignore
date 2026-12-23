@@ -39,6 +39,8 @@ target/
 desktop/ui/dist/
 desktop/src-tauri/gen/
 dist-installers/
+e2e/test-results/
+e2e/playwright-report/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

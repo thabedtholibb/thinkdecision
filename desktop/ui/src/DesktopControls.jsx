@@ -211,10 +211,10 @@ export default function DesktopControls() {
 
   return (
     <>
-      {/* Floating status pill in bottom-right corner */}
+      {/* Floating status pill in bottom-left corner so it never overlaps bottom-right Wizard/Submit buttons */}
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-full shadow-lg border border-ink-200 dark:border-ink-700 bg-white/95 dark:bg-ink-900/95 text-[12px] font-semibold text-ink-800 dark:text-ink-100 hover:border-brand-500 transition"
+        className="fixed bottom-3 left-3 z-50 flex items-center gap-2 px-3.5 py-2 rounded-full shadow-lg border border-ink-200 dark:border-ink-700 bg-white/95 dark:bg-ink-900/95 text-[12px] font-semibold text-ink-800 dark:text-ink-100 hover:border-brand-500 transition"
         title={c.title}
       >
         <span className={`w-2 h-2 rounded-full ${mode === 'local' ? 'bg-emerald-500' : 'bg-sky-500'}`} />
