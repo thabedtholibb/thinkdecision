@@ -2107,7 +2107,11 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
                 <div className="space-y-6">
                   <div>
                     <h2 className="font-serif text-[28px] font-medium text-ink-900 dark:text-ink-50">{tx("Review & Publikasi")}</h2>
-                    <p className="text-[13px] text-ink-500 dark:text-ink-400 mt-2">{tx("Periksa kembali semua konfigurasi. Setelah publikasi, kasus akan dikirimkan ke semua pakar yang diundang.")}</p>
+                    <p className="text-[13px] text-ink-500 dark:text-ink-400 mt-2">
+  {entryMode === "manual"
+    ? tx("Klik Publikasikan Kasus di bawah untuk menyimpan penilaian manual Anda dan langsung membuka halaman Hasil & Ekspor (Excel Multi-Sheet, Supermatrix/Limit Supermatrix, Diagram Hierarki HD, dan Analisis Sensitivitas).")
+    : tx("Periksa kembali semua konfigurasi. Setelah publikasi, kasus akan dikirimkan ke semua pakar yang diundang.")}
+</p>
                   </div>
 
                   <div>
@@ -2668,7 +2672,7 @@ function CaseDetail({ go, theme, onToggleTheme, onSwitchRole, user, caseId }) {
                   <span className="text-[13px] font-medium text-emerald-900 dark:text-emerald-200">{tx("Tindakan selanjutnya: Review hasil atau export keputusan")}</span>
                   <div className="flex gap-2">
                     <Button variant="secondary" size="sm" icon="eye" onClick={() => go({ screen: 'results', caseId: caseId })}>{tx("Lihat Hasil")}</Button>
-                    <Button size="sm" icon="download">{tx("Export")}</Button>
+                    <Button size="sm" icon="download" onClick={() => setTab("export")}>{tx("Export")}</Button>
                   </div>
                 </div>
               </div>
@@ -2995,6 +2999,7 @@ function CreatorResults({ go, theme, onToggleTheme, onSwitchRole, user, caseId }
                 <div className="flex items-center gap-1 px-2 border-b border-ink-200 dark:border-ink-800 overflow-x-auto">
                   {[
                     { id: 'summary', label: tx('Ringkasan'), icon: 'chart' },
+                    ...(supermatrix ? [{ id: 'supermatrix', label: 'Supermatrix (ANP)', icon: 'grid' }] : []),
                     { id: 'discrepancy', label: tx('Divergensi Pakar'), icon: 'stats' },
                     { id: 'experts', label: tx('Data Pakar'), icon: 'users' },
                     { id: 'sensitivity', label: tx('Analisis Sensitivitas'), icon: 'sliders' },
@@ -3011,10 +3016,11 @@ function CreatorResults({ go, theme, onToggleTheme, onSwitchRole, user, caseId }
 
                 <div className="p-5">
                   {tab === 'summary' && <SummaryTab c={c} ranked={baseRanked} consistencyRatio={consistencyRatio} criteriaWeights={criteriaWeights} levelConsistency={levelConsistency} supermatrix={supermatrix} theme={theme}/>}
+                  {tab === 'supermatrix' && supermatrix && <SupermatrixTab c={c} supermatrix={supermatrix} onExportExcel={() => setTab('export')} />}
                   {tab === 'discrepancy' && <ExpertDiscrepancyTab data={discrepancyData} expertsData={expertsData}/>}
                   {tab === 'experts' && <ExpertsTab c={c} experts={expertsData} criteriaWeights={criteriaWeights}/>}
                   {tab === 'sensitivity' && <SensitivityTab c={c} overrides={overrides} setOverrides={setOverrides} normOverrides={normOverrides} ranked={ranked} baseRanked={baseRanked} criteriaWeights={criteriaWeights}/>}
-                  {tab === 'export' && <ExportTab caseData={c} resultData={{alternativeScores: baseRanked, criteriaWeights: criteriaWeights, consistencyRatio: consistencyRatio, recommendation: baseRanked?.[0]}}/>}
+                  {tab === 'export' && <ExportTab caseData={c} resultData={{alternativeScores: baseRanked, criteriaWeights: criteriaWeights, consistencyRatio: consistencyRatio, recommendation: baseRanked?.[0], supermatrix, levelConsistency, expertResults: expertsData}}/>}
                 </div>
               </Card>
             </div>
@@ -3025,6 +3031,61 @@ function CreatorResults({ go, theme, onToggleTheme, onSwitchRole, user, caseId }
   );
 }
 
+function SupermatrixTab({ c, supermatrix, onExportExcel }) {
+  const { lang } = useLanguage();
+  const isId = lang === "id";
+  const [matKey, setMatKey] = useState("limit"); // unweighted | weighted | limit
+  const labels = [
+    "Goal",
+    ...(c?.criteria || []).filter(x => !x.parent_criteria_id && (x.level === 1 || x.level === undefined)).map(x => x.name),
+    ...(c?.alternatives || []).map(x => x.name),
+  ];
+  const matrix = supermatrix?.[matKey] || [];
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-ink-100 dark:bg-white/[0.06] border border-ink-200/70 dark:border-white/[0.08]">
+          {[
+            { id: "unweighted", label: "Unweighted Supermatrix" },
+            { id: "weighted", label: "Weighted Supermatrix" },
+            { id: "limit", label: "Limit Supermatrix" },
+          ].map(t => (
+            <button key={t.id} type="button" onClick={() => setMatKey(t.id)}
+              className={classNames("px-3 h-8 rounded-lg text-[12px] font-semibold transition", matKey === t.id ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white shadow-xs" : "text-ink-500 hover:text-ink-800 dark:hover:text-ink-200")}>{t.label}</button>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 text-[12px] text-ink-500">
+          {supermatrix?.iterations != null && <span className="font-mono-num">{isId ? "Konvergensi:" : "Converged:"} {supermatrix.iterations} {isId ? "iterasi" : "iterations"}</span>}
+          <Button size="sm" variant="secondary" icon="download" onClick={onExportExcel}>{isId ? "Unduh di Excel" : "Download in Excel"}</Button>
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-ink-200/80 dark:border-white/[0.08]">
+        <table className="w-full text-[12px] border-collapse">
+          <thead>
+            <tr className="bg-[#FBFBFC] dark:bg-white/[0.03] border-b border-ink-200/70 dark:border-white/[0.08]">
+              <th className="py-2.5 px-3 text-left font-semibold text-ink-600 dark:text-ink-300 sticky left-0 bg-[#FBFBFC] dark:bg-[#141822]">Node</th>
+              {matrix.map((_, j) => (
+                <th key={j} className="py-2.5 px-2.5 text-right font-semibold text-ink-600 dark:text-ink-300 whitespace-nowrap">{labels[j] || `N${j + 1}`}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ink-100 dark:divide-white/[0.05]">
+            {matrix.map((row, i) => (
+              <tr key={i} className="hover:bg-ink-50/70 dark:hover:bg-white/[0.02]">
+                <td className="py-2 px-3 font-medium text-ink-800 dark:text-ink-100 whitespace-nowrap sticky left-0 bg-white dark:bg-[#11141C]">{labels[i] || `N${i + 1}`}</td>
+                {row.map((val, j) => {
+                  const n = Number(val || 0);
+                  const highlight = n >= 0.15 ? "bg-brand-50/70 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300 font-semibold" : n > 0.0001 ? "text-ink-800 dark:text-ink-200" : "text-ink-300 dark:text-ink-600";
+                  return <td key={j} className={classNames("py-2 px-2.5 text-right font-mono-num", highlight)}>{n.toFixed(4)}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 function SummaryTab({ c, ranked, consistencyRatio, criteriaWeights, levelConsistency, supermatrix, theme = 'light' }) {
   useLanguage(); // subscribe so tx() copy re-renders on language change
   const { LineChart, Line, ResponsiveContainer, Tooltip, CartesianGrid, XAxis, YAxis } = Recharts;
@@ -3794,12 +3855,37 @@ function ExportTab({ caseData, resultData }) {
         }),
       ];
 
-      window.downloadExcelWorkbook(`${safeName}_${dateStr}.xls`, [
+      const sheets = [
         { name: isId ? "Ringkasan" : "Summary", rows: summaryRows },
         { name: isId ? "Bobot Kriteria" : "Criteria Weights", rows: criteriaRows },
         { name: isId ? "Peringkat Alternatif" : "Alternative Ranking", rows: altRows },
         { name: isId ? "Konsistensi Pakar" : "Expert Consistency", rows: expertRows },
-      ]);
+      ];
+      if (Array.isArray(resultData?.levelConsistency) && resultData.levelConsistency.length > 0) {
+        sheets.push({
+          name: isId ? "CR Per Level" : "Level CR",
+          rows: [
+            ["Level", "CR", isId ? "Status" : "Status"],
+            ...resultData.levelConsistency.map(lv => [lv.label || lv.levelId, Number(Number(lv.cr || 0).toFixed(4)), Number(lv.cr || 0) <= 0.10 ? "OK (<=0.10)" : "Review (>0.10)"]),
+          ],
+        });
+      }
+      if (resultData?.supermatrix) {
+        const sm = resultData.supermatrix;
+        const smLabels = [
+          "Goal",
+          ...(caseData?.criteria || []).filter(x => !x.parent_criteria_id && (x.level === 1 || x.level === undefined)).map(x => x.name),
+          ...(caseData?.alternatives || []).map(x => x.name),
+        ];
+        const matToRows = (mat) => [
+          ["Node", ...mat.map((_, j) => smLabels[j] || `N${j + 1}`)],
+          ...mat.map((row, i) => [smLabels[i] || `N${i + 1}`, ...row.map(v => Number(Number(v || 0).toFixed(4)))]),
+        ];
+        if (sm.unweighted) sheets.push({ name: "Unweighted Supermatrix", rows: matToRows(sm.unweighted) });
+        if (sm.weighted) sheets.push({ name: "Weighted Supermatrix", rows: matToRows(sm.weighted) });
+        if (sm.limit) sheets.push({ name: "Limit Supermatrix", rows: matToRows(sm.limit) });
+      }
+      window.downloadExcelWorkbook(`${safeName}_${dateStr}.xls`, sheets);
     } catch (error) {
       console.error("[ExcelExport] Error:", error);
       alert(tx("Gagal mengekspor Excel: ") + error.message);

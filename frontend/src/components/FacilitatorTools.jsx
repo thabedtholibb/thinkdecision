@@ -567,43 +567,30 @@ function FacilitatorEntryModal({ open, onClose, caseData, expert, onSaved }) {
               }
 
               const val = (matrices[activeLevel.levelId]?.[i]?.[j]) || 1;
-              const side = val > 1.01 ? 'A' : val < 0.99 ? 'B' : 'EQUAL';
-              const intensity = Math.round(val >= 1 ? val : 1 / val);
-
+              const side = val > 1.01 ? "A" : val < 0.99 ? "B" : "EQUAL";
+              const intensity = side === "A" ? Math.min(9, Math.max(1, Math.round(val))) : side === "B" ? Math.min(9, Math.max(1, Math.round(1 / val))) : 1;
+              const summaryText = side === "A"
+                ? (isId ? `← ${a} (${intensity}× lebih penting)` : `← ${a} (${intensity}× more important)`)
+                : side === "B"
+                ? (isId ? `${b} (${intensity}× lebih penting) →` : `${b} (${intensity}× more important) →`)
+                : (isId ? "Sama penting (1)" : "Equally important (1)");
               return (
-                <div key={`${i}-${j}`} className="p-3 rounded-xl border border-ink-200 dark:border-ink-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setPairValue(activeLevel.levelId, i, j, Math.max(2, intensity))}
-                      className={classNames('px-2.5 py-1 rounded-lg text-[12.5px] font-semibold border truncate', side === 'A' ? 'bg-brand-600 text-white border-brand-600' : 'bg-ink-50 dark:bg-ink-800 border-ink-200 dark:border-ink-700')}
-                    >{a}</button>
-                    <button
-                      type="button"
-                      onClick={() => setPairValue(activeLevel.levelId, i, j, 1)}
-                      className={classNames('px-2 py-1 rounded-lg text-[11px] font-semibold border shrink-0', side === 'EQUAL' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-ink-800 border-ink-200 dark:border-ink-700')}
-                    >=</button>
-                    <button
-                      type="button"
-                      onClick={() => setPairValue(activeLevel.levelId, i, j, 1 / Math.max(2, intensity))}
-                      className={classNames('px-2.5 py-1 rounded-lg text-[12.5px] font-semibold border truncate', side === 'B' ? 'bg-brand-600 text-white border-brand-600' : 'bg-ink-50 dark:bg-ink-800 border-ink-200 dark:border-ink-700')}
-                    >{b}</button>
+                <div key={`${i}-${j}`} className="p-3 rounded-xl border border-ink-200 dark:border-ink-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className={classNames("px-2.5 py-1 rounded-md font-semibold", side === "A" ? "bg-brand-600 text-white" : "bg-ink-100 dark:bg-ink-800 text-ink-700 dark:text-ink-200")}>{a}</span>
+                    <span className={classNames("text-[11px] font-medium text-center", side === "A" ? "text-brand-600" : side === "B" ? "text-emerald-600" : "text-ink-500")}>{summaryText}</span>
+                    <span className={classNames("px-2.5 py-1 rounded-md font-semibold", side === "B" ? "bg-emerald-600 text-white" : "bg-ink-100 dark:bg-ink-800 text-ink-700 dark:text-ink-200")}>{b}</span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => {
-                          if (num === 1) setPairValue(activeLevel.levelId, i, j, 1);
-                          else if (side === 'B') setPairValue(activeLevel.levelId, i, j, 1 / num);
-                          else setPairValue(activeLevel.levelId, i, j, num);
-                        }}
-                        className={classNames(
-                          'w-7 h-7 rounded-md text-[11.5px] font-mono font-semibold border',
-                          intensity === num ? 'bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900' : 'bg-white dark:bg-ink-800 border-ink-200 dark:border-ink-700 text-ink-600 dark:text-ink-300'
-                        )}
-                      >{num}</button>
+                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                    {[9, 8, 7, 6, 5, 4, 3, 2].map(num => (
+                      <button key={`ML-${num}`} type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, num)}
+                        className={classNames("w-7 h-7 rounded-md font-mono-num text-[11px] font-semibold border active:scale-95", side === "A" && intensity === num ? "bg-brand-600 text-white border-brand-600" : "bg-brand-50/40 dark:bg-brand-950/20 border-brand-200/70 text-brand-700 dark:text-brand-300")}>{num}</button>
+                    ))}
+                    <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1)}
+                      className={classNames("w-8 h-7 mx-0.5 rounded-md font-mono-num text-[11.5px] font-bold border active:scale-95", side === "EQUAL" ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900" : "bg-ink-100 dark:bg-ink-800 border-ink-300 text-ink-700 dark:text-ink-200")}>1</button>
+                    {[2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                      <button key={`MR-${num}`} type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1 / num)}
+                        className={classNames("w-7 h-7 rounded-md font-mono-num text-[11px] font-semibold border active:scale-95", side === "B" && intensity === num ? "bg-emerald-600 text-white border-emerald-600" : "bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/70 text-emerald-700 dark:text-emerald-300")}>{num}</button>
                     ))}
                   </div>
                 </div>
@@ -989,30 +976,53 @@ function WizardDirectEntry({ draftCase, experts, setExperts, manualJudgments, se
                   const val = mat?.[i]?.[j] || 1;
                   const side = val > 1.01 ? "A" : val < 0.99 ? "B" : "EQUAL";
                   const intensity = side === "A" ? Math.min(9, Math.max(1, Math.round(val))) : side === "B" ? Math.min(9, Math.max(1, Math.round(1 / val))) : 1;
+                  const summaryText = side === "A"
+                    ? (isId ? `← ${a} (${intensity}× lebih penting)` : `← ${a} (${intensity}× more important)`)
+                    : side === "B"
+                    ? (isId ? `${b} (${intensity}× lebih penting) →` : `${b} (${intensity}× more important) →`)
+                    : (isId ? "Sama penting (1)" : "Equally important (1)");
                   return (
                     <div key={`${i}-${j}`} className="p-3.5 rounded-xl border border-ink-200/80 dark:border-white/[0.08] bg-white dark:bg-[#141822] space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, Math.max(2, intensity))}
-                          className={classNames("px-2.5 py-1 rounded-md font-semibold text-left transition-[background-color,color] duration-150", side === "A" ? "bg-brand-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200 hover:bg-ink-200/70")}>{a}</button>
-                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1)}
-                          className={classNames("px-2 py-0.5 rounded text-[11px] font-medium", side === "EQUAL" ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900" : "text-ink-400 hover:text-ink-700")}>{isId ? "Sama (1)" : "Equal (1)"}</button>
-                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1 / Math.max(2, intensity))}
-                          className={classNames("px-2.5 py-1 rounded-md font-semibold text-right transition-[background-color,color] duration-150", side === "B" ? "bg-emerald-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200 hover:bg-ink-200/70")}>{b}</button>
+                        <span className={classNames("px-2.5 py-1 rounded-md font-semibold text-left", side === "A" ? "bg-brand-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200")}>{a}</span>
+                        <span className={classNames("text-[11px] font-medium text-center px-2", side === "A" ? "text-brand-600 dark:text-brand-400" : side === "B" ? "text-emerald-600 dark:text-emerald-400" : "text-ink-500")}>{summaryText}</span>
+                        <span className={classNames("px-2.5 py-1 rounded-md font-semibold text-right", side === "B" ? "bg-emerald-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200")}>{b}</span>
                       </div>
                       <div className="flex items-center justify-center gap-1 flex-wrap">
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                          <button key={num} type="button"
-                            data-testid={`direct-scale-${i}-${j}-${num}`}
-                            onClick={() => {
-                              if (num === 1) setPairValue(activeLevel.levelId, i, j, 1);
-                              else if (side === "B") setPairValue(activeLevel.levelId, i, j, 1 / num);
-                              else setPairValue(activeLevel.levelId, i, j, num);
-                            }}
-                            className={classNames(
-                              "w-7 h-7 rounded-md font-mono-num text-[11.5px] font-semibold border active:scale-95 transition-[transform,background-color] duration-150",
-                              intensity === num ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900 dark:border-white" : "bg-white dark:bg-[#181C28] border-ink-200 dark:border-white/10 text-ink-600 dark:text-ink-300 hover:border-ink-400"
-                            )}>{num}</button>
-                        ))}
+                        {[9, 8, 7, 6, 5, 4, 3, 2].map(num => {
+                          const active = side === "A" && intensity === num;
+                          return (
+                            <button key={`L-${num}`} type="button"
+                              data-testid={`direct-scale-${i}-${j}-${num}`}
+                              title={isId ? `${a} ${num}× lebih penting dari ${b}` : `${a} is ${num}× more important than ${b}`}
+                              onClick={() => setPairValue(activeLevel.levelId, i, j, num)}
+                              className={classNames(
+                                "w-7 h-7 rounded-md font-mono-num text-[11px] font-semibold border active:scale-95 transition-[transform,background-color] duration-150",
+                                active ? "bg-brand-600 text-white border-brand-600 shadow-xs" : "bg-brand-50/40 dark:bg-brand-950/20 border-brand-200/70 dark:border-brand-800/50 text-brand-700 dark:text-brand-300 hover:bg-brand-100/70"
+                              )}>{num}</button>
+                          );
+                        })}
+                        <button type="button"
+                          data-testid={`direct-scale-${i}-${j}-1`}
+                          title={isId ? "Sama penting (1)" : "Equally important (1)"}
+                          onClick={() => setPairValue(activeLevel.levelId, i, j, 1)}
+                          className={classNames(
+                            "w-8 h-7 mx-0.5 rounded-md font-mono-num text-[11.5px] font-bold border active:scale-95 transition-[transform,background-color] duration-150",
+                            side === "EQUAL" ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900 dark:border-white" : "bg-ink-100 dark:bg-white/[0.08] border-ink-300 dark:border-white/15 text-ink-700 dark:text-ink-200 hover:bg-ink-200"
+                          )}>1</button>
+                        {[2, 3, 4, 5, 6, 7, 8, 9].map(num => {
+                          const active = side === "B" && intensity === num;
+                          return (
+                            <button key={`R-${num}`} type="button"
+                              data-testid={`direct-scale-right-${i}-${j}-${num}`}
+                              title={isId ? `${b} ${num}× lebih penting dari ${a}` : `${b} is ${num}× more important than ${a}`}
+                              onClick={() => setPairValue(activeLevel.levelId, i, j, 1 / num)}
+                              className={classNames(
+                                "w-7 h-7 rounded-md font-mono-num text-[11px] font-semibold border active:scale-95 transition-[transform,background-color] duration-150",
+                                active ? "bg-emerald-600 text-white border-emerald-600 shadow-xs" : "bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70"
+                              )}>{num}</button>
+                          );
+                        })}
                       </div>
                     </div>
                   );
