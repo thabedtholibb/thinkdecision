@@ -49,6 +49,47 @@ pub struct CaseExpertRecord {
     pub weight: f64,
     pub status: String,
     pub cr: Option<f64>,
+    #[serde(default = "default_entry_mode")]
+    pub entry_mode: String,
+    #[serde(default = "default_collection_method")]
+    pub collection_method: String,
+    pub facilitator_notes: Option<String>,
+}
+
+fn default_entry_mode() -> String {
+    "self_submitted".to_string()
+}
+
+fn default_collection_method() -> String {
+    "direct".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FacilitatorLevelInput {
+    #[serde(rename = "levelId")]
+    pub level_id: String,
+    pub matrix: Value,
+    #[serde(rename = "matrixOrder")]
+    pub matrix_order: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FacilitatorEntryInput {
+    #[serde(rename = "judgmentsByLevel")]
+    pub judgments_by_level: Vec<FacilitatorLevelInput>,
+    #[serde(rename = "collectionMethod", default = "default_facilitator_method")]
+    pub collection_method: String,
+    pub notes: Option<String>,
+    #[serde(default = "default_true")]
+    pub submit: bool,
+}
+
+fn default_facilitator_method() -> String {
+    "interview".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

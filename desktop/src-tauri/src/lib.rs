@@ -15,7 +15,8 @@ use thinkdecision_storage::{
         ExpertCasePackage, ExpertResponsePackage,
     },
     models::{
-        CaseDetail, CaseSummary, CreateCaseInput, ExpertInviteInput, SavedJudgment, UserProfile,
+        CaseDetail, CaseSummary, CreateCaseInput, ExpertInviteInput, FacilitatorEntryInput,
+        SavedJudgment, UserProfile,
     },
 };
 
@@ -130,6 +131,18 @@ fn cmd_get_my_judgments(
     let db = state.store.lock().map_err(|e| e.to_string())?;
     let me = db.get_local_profile().map_err(|e| e.to_string())?;
     db.get_expert_judgments(&case_id, &me.id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cmd_save_facilitator_judgments(
+    state: State<'_, AppState>,
+    case_id: String,
+    expert_id: String,
+    input: FacilitatorEntryInput,
+) -> Result<usize, String> {
+    let db = state.store.lock().map_err(|e| e.to_string())?;
+    db.save_facilitator_judgments(&case_id, &expert_id, input)
         .map_err(|e| e.to_string())
 }
 
@@ -273,6 +286,7 @@ pub fn run() {
             cmd_save_judgment,
             cmd_submit_judgments,
             cmd_get_my_judgments,
+            cmd_save_facilitator_judgments,
             cmd_compute_results,
             cmd_export_case_package,
             cmd_import_case_package,

@@ -41,7 +41,18 @@ async function injectTauriMock(page) {
             { id: 'a2', name: 'Vendor B' },
           ],
           dependencies: [],
-          experts: [],
+          experts: [
+            {
+              expert_id: 'exp-1',
+              name: 'Dr. Senior Expert',
+              email: 'senior@inst.edu',
+              institution: 'IPB',
+              weight: 1.0,
+              status: 'invited',
+              entry_mode: 'self_submitted',
+              collection_method: 'direct',
+            },
+          ],
         },
       ],
       lanActive: false,
@@ -82,6 +93,17 @@ async function injectTauriMock(page) {
           case 'cmd_stop_lan_session':
             state.lanActive = false;
             return null;
+          case 'cmd_save_facilitator_judgments': {
+            const c = state.cases.find((x) => x.id === args.caseId);
+            const exp = c?.experts?.find((e) => e.expert_id === args.expertId);
+            if (exp) {
+              exp.status = args.input?.submit ? 'completed' : 'in_progress';
+              exp.entry_mode = 'facilitator_entered';
+              exp.collection_method = args.input?.collectionMethod || 'interview';
+              exp.facilitator_notes = args.input?.notes || null;
+            }
+            return args.input?.judgmentsByLevel?.length || 0;
+          }
           default:
             return null;
         }
@@ -153,5 +175,45 @@ test.describe('Desktop Version (Vite + Tauri IPC Mock)', () => {
     // Close hub
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(page.getByText('Desktop Collaboration Hub')).toBeHidden();
+  });
+
+  test('Facilitator Mode, Printable Questionnaire, and Excel/CSV Import work end-to-end', async ({ page, pageErrors }) => {
+    await injectTauriMock(page);
+    await page.goto('/');
+
+    // Enter Creator dashboard in local SQLite mode
+    await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await page.locator('input[name="email"]').fill('local@thinkdecision.app');
+    await page.locator('input[name="password"]').fill('123456');
+    await page.getByRole('button', { name: /Sign in/i }).last().click();
+
+    // Open CaseDetail via the Invite / Manage Experts button on the case card
+    await page.getByRole('button', { name: /^Invite$/i }).first().click();
+    await expect(page.getByTestId('btn-printable-questionnaire')).toBeVisible();
+    await expect(page.getByTestId('btn-excel-template')).toBeVisible();
+
+    // Open Facilitator / Excel Input modal for Dr. Senior Expert
+    await page.getByTestId('btn-facilitator-input').first().click();
+    await expect(page.getByTestId('facilitator-modal')).toBeVisible();
+
+    // Import semicolon-delimited CSV (Indonesian Excel format)
+    const csvContent = [
+      'level_id;level_label;item_a;item_b;dominant_side;intensity_1_to_9',
+      'crit;Criteria vs Goal;Price;Quality;A;3',
+      'alt-c1;Alternatives · Price;Vendor A;Vendor B;B;5',
+      'alt-c2;Alternatives · Quality;Vendor A;Vendor B;A;2',
+    ].join('\r\n');
+    await page.getByTestId('facilitator-csv-input').setInputFiles({
+      name: 'expert_senior.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csvContent, 'utf8'),
+    });
+
+    await expect(page.getByText(/Imported 3 judgment row\(s\)/i)).toBeVisible();
+
+    // Submit on behalf of expert and verify provenance badge appears on CaseDetail
+    await page.getByTestId('facilitator-submit-btn').click();
+    await expect(page.getByTestId('facilitator-modal')).toBeHidden();
+    await expect(page.getByTestId('provenance-badge')).toContainText(/Facilitator · excel_import/i);
   });
 });

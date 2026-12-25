@@ -39,6 +39,19 @@ impl LocalStore {
 
     fn init(&self) -> Result<(), StorageError> {
         self.conn.execute_batch(INIT_SQL)?;
+        // Safe incremental column additions for existing local SQLite databases
+        let _ = self.conn.execute(
+            "ALTER TABLE case_experts ADD COLUMN entry_mode TEXT NOT NULL DEFAULT 'self_submitted'",
+            [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE case_experts ADD COLUMN collection_method TEXT NOT NULL DEFAULT 'direct'",
+            [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE case_experts ADD COLUMN facilitator_notes TEXT",
+            [],
+        );
         self.seed_methods()?;
         self.ensure_local_profile()?;
         Ok(())
@@ -391,7 +404,10 @@ impl LocalStore {
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut e_stmt = self.conn.prepare(
-            "SELECT ce.expert_id, u.name, u.email, u.institution, ce.weight, ce.status, ce.cr
+            "SELECT ce.expert_id, u.name, u.email, u.institution, ce.weight, ce.status, ce.cr,
+                    COALESCE(ce.entry_mode, 'self_submitted'),
+                    COALESCE(ce.collection_method, 'direct'),
+                    ce.facilitator_notes
              FROM case_experts ce JOIN users u ON u.id = ce.expert_id
              WHERE ce.case_id = ?1 ORDER BY u.name ASC",
         )?;
@@ -405,6 +421,9 @@ impl LocalStore {
                     weight: row.get(4)?,
                     status: row.get(5)?,
                     cr: row.get(6)?,
+                    entry_mode: row.get(7)?,
+                    collection_method: row.get(8)?,
+                    facilitator_notes: row.get(9)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -771,5 +790,74 @@ impl LocalStore {
             params![case_id, remote_case_id, mode, server_url, now],
         )?;
         Ok(())
+    }
+
+    /// Save judgments entered by a researcher/facilitator on behalf of an expert
+    /// (from paper questionnaire, interview, FGD, or Excel import) with explicit provenance.
+    pub fn save_facilitator_judgments(
+        &self,
+        case_id: &str,
+        expert_id: &str,
+        input: FacilitatorEntryInput,
+    ) -> Result<usize, StorageError> {
+        if input.judgments_by_level.is_empty() {
+            return Err(StorageError::Validation(
+                "At least one judgment level is required".into(),
+            ));
+        }
+        let method = match input.collection_method.as_str() {
+            "interview" | "paper_form" | "fgd" | "excel_import" => input.collection_method.as_str(),
+            _ => "interview",
+        };
+        let creator = self.get_local_profile()?;
+        let now = Utc::now().to_rfc3339();
+
+        for lv in &input.judgments_by_level {
+            self.save_judgment(
+                case_id,
+                expert_id,
+                &lv.level_id,
+                &lv.matrix,
+                lv.matrix_order.as_deref(),
+                input.notes.as_deref(),
+                input.submit,
+            )?;
+        }
+
+        self.conn.execute(
+            "UPDATE case_experts
+             SET entry_mode = 'facilitator_entered',
+                 collection_method = ?1,
+                 facilitator_notes = ?2,
+                 updated_at = ?3
+             WHERE case_id = ?4 AND expert_id = ?5",
+            params![method, input.notes, now, case_id, expert_id],
+        )?;
+
+        if input.submit {
+            self.submit_expert_judgments(case_id, expert_id)?;
+        }
+
+        let audit_id = Uuid::new_v4().to_string();
+        let desc = format!(
+            "Facilitator entered {} judgment level(s) for expert {} via {}",
+            input.judgments_by_level.len(),
+            expert_id,
+            method
+        );
+        self.conn.execute(
+            "INSERT INTO audit_logs (id, user_id, action, resource_type, resource_id, description, changes, created_at)
+             VALUES (?1, ?2, 'FACILITATOR_ENTRY', 'case_experts', ?3, ?4, ?5, ?6)",
+            params![
+                audit_id,
+                creator.id,
+                case_id,
+                desc,
+                json!({ "expert_id": expert_id, "collection_method": method, "levels": input.judgments_by_level.len(), "submitted": input.submit }).to_string(),
+                now,
+            ],
+        )?;
+
+        Ok(input.judgments_by_level.len())
     }
 }

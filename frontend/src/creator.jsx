@@ -2053,9 +2053,11 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
 // Case Detail View
 // =====================================================
 function CaseDetail({ go, theme, onToggleTheme, onSwitchRole, user, caseId }) {
-  useLanguage(); // subscribe so tx() copy re-renders on language change
+  const { lang } = useLanguage(); // subscribe so tx() copy re-renders on language change
   const [caseData, setCaseData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [facilitatorExpert, setFacilitatorExpert] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const fetchCase = async () => {
@@ -2071,7 +2073,7 @@ function CaseDetail({ go, theme, onToggleTheme, onSwitchRole, user, caseId }) {
       }
     };
     if (caseId) fetchCase();
-  }, [caseId]);
+  }, [caseId, reloadTick]);
 
   // Deadline warning status
   const deadlineStatus = caseData ? getDeadlineStatus(caseData.deadline) : null;
@@ -2332,40 +2334,73 @@ function CaseDetail({ go, theme, onToggleTheme, onSwitchRole, user, caseId }) {
               </div>
             )}
 
-            {/* Experts */}
-            {caseData.experts && caseData.experts.length > 0 && (
-              <div className="bg-white dark:bg-ink-900 rounded-xl p-6 shadow-sm border border-ink-200 dark:border-ink-800">
-                <h2 className="text-xl font-serif text-ink-900 dark:text-ink-50 mb-4">{tx("Pakar yang Diundang (")}{caseData.experts.length})</h2>
-                <div className="space-y-3">
-                  {caseData.experts.map(e => (
-                    <div key={e.expert_id} className="flex items-center gap-3 p-3 bg-ink-50 dark:bg-ink-800 rounded-lg">
-                      <Avatar name={e.users?.name || 'Expert'} color={e.users?.metadata?.avatar_color || '#6366f1'} size={36}/>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-ink-900 dark:text-ink-50">{e.users?.name || 'Unknown'}</div>
-                        <div className="text-sm text-ink-600 dark:text-ink-400">{e.users?.metadata?.role || 'Expert'}</div>
-                        <div className="text-xs text-ink-500">{e.users?.email}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={e.status === 'completed' ? 'success' : e.status === 'in_progress' ? 'warning' : 'default'}>
-                          {e.status === 'completed' ? tx('Selesai') : e.status === 'in_progress' ? tx('Mengisi') : tx("Diundang")}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
+            {/* Offline Elicitation & Experts */}
+            <div className="bg-white dark:bg-ink-900 rounded-xl p-6 shadow-sm border border-ink-200 dark:border-ink-800 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-serif text-ink-900 dark:text-ink-50">{tx("Pakar yang Diundang (")}{(caseData.experts || []).length})</h2>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => exportPrintableQuestionnaire(caseData, lang)} data-testid="btn-printable-questionnaire">
+                    {lang === 'id' ? '🖨 Kuesioner Cetak (PDF)' : '🖨 Printable Questionnaire (PDF)'}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => downloadExcelTemplate(caseData, lang)} data-testid="btn-excel-template">
+                    {lang === 'id' ? '⬇ Template Excel/CSV' : '⬇ Excel/CSV Template'}
+                  </Button>
                 </div>
               </div>
-            )}
+              {caseData.experts && caseData.experts.length > 0 && (
+                <div className="space-y-3">
+                  {caseData.experts.map(e => {
+                    const expName = e.users?.name || e.name || 'Expert';
+                    const expEmail = e.users?.email || e.email || '';
+                    const expRole = e.users?.metadata?.role || e.institution || 'Expert';
+                    const isFac = e.entry_mode === 'facilitator_entered';
+                    return (
+                      <div key={e.expert_id} className="flex flex-wrap items-center gap-3 p-3 bg-ink-50 dark:bg-ink-800 rounded-lg">
+                        <Avatar name={expName} color={e.users?.metadata?.avatar_color || '#6366f1'} size={36}/>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-ink-900 dark:text-ink-50 flex items-center gap-2 flex-wrap">
+                            <span>{expName}</span>
+                            {isFac && (
+                              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300" data-testid="provenance-badge">
+                                {lang === 'id' ? 'Fasilitator' : 'Facilitator'} · {e.collection_method || 'interview'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-sm text-ink-600 dark:text-ink-400">{expRole}</div>
+                          <div className="text-xs text-ink-500">{expEmail}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => setFacilitatorExpert(e)} data-testid="btn-facilitator-input">
+                            {lang === 'id' ? 'Input Fasilitator / Excel' : 'Facilitator / Excel Input'}
+                          </Button>
+                          <Badge variant={e.status === 'completed' ? 'success' : e.status === 'in_progress' ? 'warning' : 'default'}>
+                            {e.status === 'completed' ? tx('Selesai') : e.status === 'in_progress' ? tx('Mengisi') : tx("Diundang")}
+                          </Badge>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {/* Action Buttons */}
             <div className="flex gap-3 justify-center pt-4">
               <Button variant="ghost" onClick={() => go({ screen: 'creator-dashboard' })}>{tx("Tutup")}</Button>
-              {caseData.status === 'active' && (
+              {(caseData.status === 'active' || caseData.status === 'completed') && (
                 <Button icon="eye" onClick={() => go({ screen: 'results', caseId: caseId })}>{tx("Lihat Hasil & Agregasi")}</Button>
               )}
             </div>
           </div>
         )}
       </div>
+      <FacilitatorEntryModal
+        open={Boolean(facilitatorExpert)}
+        onClose={() => setFacilitatorExpert(null)}
+        caseData={caseData}
+        expert={facilitatorExpert}
+        onSaved={() => setReloadTick(t => t + 1)}
+      />
     </div>
   );
 }

@@ -329,6 +329,10 @@ casesService.getDiscrepancy = async (caseId) => {
 
 casesService.getMethods = async () => apiClient.get('/methods');
 
+casesService.saveFacilitatorJudgments = async (caseId, expertId, payload) => {
+  return apiClient.post(`/cases/${caseId}/experts/${expertId}/facilitator-judgments`, payload);
+};
+
 // Notifications Service
 const notificationsService = {
   async getNotifications(page = 1, limit = 20, options) {

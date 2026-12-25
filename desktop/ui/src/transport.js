@@ -111,6 +111,12 @@ const casesService = {
     if (getMode() === 'local') return ok(await invoke('cmd_list_methods'));
     return httpRequest('GET', '/methods');
   },
+  async saveFacilitatorJudgments(caseId, expertId, payload) {
+    if (getMode() === 'local') {
+      return ok(await invoke('cmd_save_facilitator_judgments', { caseId, expertId, input: payload }));
+    }
+    return httpRequest('POST', `/cases/${caseId}/experts/${expertId}/facilitator-judgments`, payload);
+  },
 };
 
 const expertsService = {
