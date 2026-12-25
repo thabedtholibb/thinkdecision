@@ -667,7 +667,7 @@ function WizardDirectEntry({ draftCase, experts, setExperts, manualJudgments, se
     if (!name) { setErr(isId ? "Nama pakar wajib diisi." : "Expert name is required."); return; }
     setErr("");
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || "expert";
-    const email = (newExp.email || "").trim().toLowerCase() || `${slug}.${Date.now().toString(36).slice(-4)}@manual.thinkdecision.local`;
+    const email = (newExp.email || "").trim().toLowerCase() || `${slug}.${Date.now().toString(36).slice(-4)}@manual.thinkdecision.app`;
     if (experts.some(x => x.email === email)) {
       setErr(isId ? "Pakar dengan email tersebut sudah ada." : "An expert with that email already exists.");
       return;
@@ -1047,12 +1047,84 @@ function WizardDirectEntry({ draftCase, experts, setExperts, manualJudgments, se
                 )}
               </div>
 
-              {isIsm ? (
-                <div className="text-[12.5px] text-ink-600 dark:text-ink-300 space-y-2">
-                  <p>{isId ? "Relasi SSIM terisi:" : "SSIM relations entered:"} <b className="font-mono-num">{Object.keys(activeEntry?.ismMap || {}).length}</b></p>
-                  <p className="text-[11.5px] text-ink-400">{isId ? "Diagram level hierarki ISM & kuadran MICMAC akan dihitung penuh saat publikasi." : "Full ISM hierarchy levels & MICMAC quadrants will compute on publish."}</p>
-                </div>
-              ) : liveSummary && (
+              {isIsm ? (() => {
+                const els = activeLevel?.items || [];
+                const n = els.length;
+                const map = activeEntry?.ismMap || {};
+                const R = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+                for (let i = 0; i < n; i++) {
+                  for (let j = i + 1; j < n; j++) {
+                    const s = map[`${i}-${j}`] || "O";
+                    if (s === "V" || s === "X") R[i][j] = 1;
+                    if (s === "A" || s === "X") R[j][i] = 1;
+                  }
+                }
+                // Warshall transitive closure
+                for (let k = 0; k < n; k++) {
+                  for (let i = 0; i < n; i++) {
+                    if (!R[i][k]) continue;
+                    for (let j = 0; j < n; j++) {
+                      if (R[k][j]) R[i][j] = 1;
+                    }
+                  }
+                }
+                // ISM Level partitioning
+                const remaining = new Set(Array.from({ length: n }, (_, i) => i));
+                const ismLevels = [];
+                let guard = 0;
+                while (remaining.size > 0 && guard < n + 2) {
+                  guard++;
+                  const curLvl = [];
+                  for (const i of remaining) {
+                    let ok = true;
+                    for (const j of remaining) {
+                      if (R[i][j] && !R[j][i]) { ok = false; break; }
+                    }
+                    if (ok) curLvl.push(i);
+                  }
+                  const pick = curLvl.length ? curLvl : Array.from(remaining);
+                  ismLevels.push(pick);
+                  pick.forEach(i => remaining.delete(i));
+                }
+                // MICMAC Driving & Dependence power
+                const mid = n / 2;
+                const micmacItems = els.map((el, i) => {
+                  const drv = R[i].reduce((s, v) => s + v, 0);
+                  const dep = R.reduce((s, row) => s + row[i], 0);
+                  const q = drv > mid && dep <= mid ? "Independent" : drv > mid && dep > mid ? "Linkage" : drv <= mid && dep > mid ? "Dependent" : "Autonomous";
+                  const tone = q === "Independent" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" : q === "Linkage" ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" : q === "Dependent" ? "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300" : "bg-ink-100 text-ink-600 dark:bg-white/10 dark:text-ink-300";
+                  return { idx: i, name: el.name, drv, dep, q, tone };
+                });
+                return (
+                  <div className="space-y-4" data-testid="live-ism-micmac-preview">
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">{isId ? "Hierarki Level ISM (Live)" : "Live ISM Hierarchy Levels"}</div>
+                      {ismLevels.map((lvl, li) => (
+                        <div key={li} className="p-2.5 rounded-lg bg-[#FBFBFC] dark:bg-white/[0.03] border border-ink-200/70 dark:border-white/[0.07]">
+                          <div className="text-[10.5px] font-mono-num font-bold text-brand-600 dark:text-brand-400 mb-1">LEVEL {li + 1} {li === 0 ? (isId ? "(Paling Dipengaruhi)" : "(Top / Dependent)") : li === ismLevels.length - 1 ? (isId ? "(Akar Penggerak)" : "(Root Driver)") : ""}</div>
+                          <div className="flex flex-wrap gap-1">
+                            {lvl.map(i => (
+                              <span key={i} className="px-2 py-0.5 rounded bg-white dark:bg-[#141822] border border-ink-200 dark:border-white/10 text-[11.5px] font-medium text-ink-800 dark:text-ink-100">E{i + 1}. {els[i]?.name}</span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5 pt-3 border-t border-ink-200/70 dark:border-white/[0.07]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">{isId ? "Kuadran MICMAC (Live)" : "Live MICMAC Quadrants"}</div>
+                      {micmacItems.map(item => (
+                        <div key={item.idx} className="flex items-center justify-between gap-2 text-[11.5px] py-1">
+                          <span className="truncate text-ink-800 dark:text-ink-100 font-medium">E{item.idx + 1}. {item.name}</span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono-num text-[10.5px] text-ink-400">D:{item.drv}/P:{item.dep}</span>
+                            <span className={classNames("px-1.5 py-0.5 rounded text-[10px] font-semibold", item.tone)}>{item.q}</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })() : liveSummary && (
                 <>
                   {/* Live CR Meter */}
                   <div className="p-3 rounded-lg bg-[#FBFBFC] dark:bg-white/[0.03] border border-ink-200/70 dark:border-white/[0.07]">

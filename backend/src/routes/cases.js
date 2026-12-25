@@ -49,7 +49,7 @@ const createCaseSchema = Joi.object({
   ).optional(),
   experts: Joi.array().items(
     Joi.object({
-      email: Joi.string().email().required(),
+      email: Joi.string().email({ tlds: { allow: false } }).required(),
       weight: Joi.number().positive().max(10).optional(),
       name: Joi.string().max(200).optional(),
       role: Joi.string().max(100).optional(),
@@ -138,7 +138,7 @@ const updateCaseSchema = Joi.object({
   ).optional(),
   experts: Joi.array().items(
     Joi.object({
-      email: Joi.string().email().required(),
+      email: Joi.string().email({ tlds: { allow: false } }).required(),
       weight: Joi.number().positive().max(10).optional(),
       name: Joi.string().max(200).optional(),
       role: Joi.string().max(100).optional(),

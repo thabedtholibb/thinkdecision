@@ -83,6 +83,7 @@ async function httpRequest(method, endpoint, body) {
     const err = new Error(data?.message || data?.error?.message || 'API Error');
     err.status = res.status;
     err.code = data?.error?.code;
+    err.details = data?.error?.details;
     throw err;
   }
   return data;
