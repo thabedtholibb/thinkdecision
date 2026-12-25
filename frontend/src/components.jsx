@@ -87,23 +87,21 @@ function Icon({ name, className = "w-4 h-4", strokeWidth = 1.8 }) {
 // Form primitives
 // ------------------------------------------------------------
 function Button({ children, variant = 'primary', size = 'md', icon, iconRight, full, type = 'button', className = '', ...props }) {
-  const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-brand-500/40 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap relative overflow-hidden group';
-  const sizes = { sm: 'h-8 px-3 text-[13px]', md: 'h-10 px-4 text-sm', lg: 'h-11 px-5 text-[15px]' };
+  const base = 'inline-flex items-center justify-center gap-1.5 font-medium rounded-lg transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-out active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-brand-500/35 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap select-none';
+  const sizes = { sm: 'h-8 px-3 text-[12.5px]', md: 'h-9 px-3.5 text-[13.5px]', lg: 'h-11 px-5 text-[14.5px]' };
   const variants = {
-    primary: 'bg-brand-600 text-white hover:bg-brand-700 hover:shadow-lg hover:shadow-brand-600/30 shadow-md shadow-brand-600/20 hover:translate-y-[-2px]',
-    secondary: 'bg-white dark:bg-ink-800 text-ink-800 dark:text-ink-100 border border-ink-200 dark:border-ink-700 hover:bg-ink-50 dark:hover:bg-ink-700 hover:shadow-md hover:shadow-ink-400/10 dark:hover:shadow-ink-700/20 hover:translate-y-[-1px]',
-    ghost:  'text-ink-700 dark:text-ink-200 hover:bg-ink-100 dark:hover:bg-ink-800 hover:shadow-sm',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 hover:shadow-lg hover:shadow-rose-600/30 shadow-md shadow-rose-600/20 hover:translate-y-[-2px]',
-    success:'bg-emerald-600 text-white hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-600/30 shadow-md shadow-emerald-600/20 hover:translate-y-[-2px]',
-    outline:'bg-transparent border border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950 hover:border-brand-500 dark:hover:border-brand-500 hover:shadow-sm',
+    primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-xs border border-brand-700/20',
+    secondary: 'bg-white dark:bg-[#161A24] text-ink-800 dark:text-ink-100 border border-ink-200/90 dark:border-white/10 hover:bg-ink-50 dark:hover:bg-white/[0.06] hover:border-ink-300 dark:hover:border-white/15',
+    ghost: 'text-ink-600 dark:text-ink-300 hover:text-ink-900 dark:hover:text-white hover:bg-ink-100/80 dark:hover:bg-white/[0.06]',
+    danger: 'bg-rose-600 text-white hover:bg-rose-700 border border-rose-700/20',
+    success: 'bg-emerald-600 text-white hover:bg-emerald-700 border border-emerald-700/20',
+    outline: 'bg-transparent border border-brand-300 dark:border-brand-700/70 text-brand-700 dark:text-brand-300 hover:bg-brand-50/70 dark:hover:bg-brand-950/50 hover:border-brand-400',
   };
   return (
     <button type={type} className={classNames(base, sizes[size], variants[variant], full && 'w-full', className)} {...props}>
-      {/* Shimmer overlay */}
-      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-500 pointer-events-none" />
-      {icon && <Icon name={icon} className="w-4 h-4" />}
-      <span className="relative">{children}</span>
-      {iconRight && <Icon name={iconRight} className="w-4 h-4" />}
+      {icon && <Icon name={icon} className="w-4 h-4 shrink-0" />}
+      <span>{children}</span>
+      {iconRight && <Icon name={iconRight} className="w-4 h-4 shrink-0" />}
     </button>
   );
 }
@@ -177,10 +175,11 @@ function Input({ label, hint, error, icon, className = '', as = 'input', state =
   );
 }
 
-function Card({ children, className = '', as: As = 'div', ...rest }) {
+function Card({ children, className = '', interactive = false, as: As = 'div', ...rest }) {
   return (
     <As className={classNames(
-      'bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-xl',
+      'bg-white dark:bg-[#11141C] border border-ink-200/80 dark:border-white/[0.08] rounded-xl',
+      interactive && 'transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-ink-300 dark:hover:border-white/15 hover:shadow-sm',
       className
     )} {...rest}>
       {children}
@@ -246,53 +245,73 @@ function Avatar({ name = '', color = '#6366f1', size = 32 }) {
 // Layout shell — sidebar + topbar
 // ------------------------------------------------------------
 function Sidebar({ items, active, onChange, footer, isOpen = true, onToggle }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [internalOpen, setInternalOpen] = useState(isOpen);
   const open = typeof onToggle === "function" ? isOpen : internalOpen;
   const handleToggle = typeof onToggle === "function" ? onToggle : () => setInternalOpen(o => !o);
+  const openCmdK = () => window.dispatchEvent(new CustomEvent("decideai:open-cmdk"));
   return (
     <>
       <aside className={classNames(
-        'shrink-0 relative z-30 border-r border-ink-200 dark:border-ink-800 bg-gradient-to-b from-brand-50 to-white dark:from-brand-950/20 dark:to-ink-900 flex flex-col transition-[width] duration-200 ease-out overflow-hidden',
+        'shrink-0 relative z-30 border-r border-ink-200/80 dark:border-white/[0.08] bg-[#FBFBFC] dark:bg-[#0E1117] flex flex-col transition-[width] duration-200 ease-out overflow-hidden',
         open ? 'w-[240px]' : 'w-16'
       )}>
-        <div className={classNames('h-16 px-4 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between whitespace-nowrap')}>
+        <div className={classNames('h-14 px-3.5 border-b border-ink-200/70 dark:border-white/[0.07] flex items-center justify-between whitespace-nowrap')}>
           {open && <Logo />}
           <button onClick={handleToggle} className={classNames(
-            'w-8 h-8 shrink-0 grid place-items-center rounded-lg hover:bg-ink-100 dark:hover:bg-ink-800 text-ink-600 dark:text-ink-300 transition',
+            'w-7 h-7 shrink-0 grid place-items-center rounded-md hover:bg-ink-200/60 dark:hover:bg-white/[0.08] text-ink-500 dark:text-ink-400 transition-[background-color,color,transform] duration-150 active:scale-95',
             !open && 'mx-auto'
           )} title={open ? t('sidebar.closeSidebar') : t('sidebar.openSidebar')}>
             <Icon name={open ? 'chevronL' : 'chevronR'} className="w-4 h-4" />
           </button>
         </div>
-        <nav className="p-3 space-y-0.5 flex-1 overflow-y-auto overflow-x-hidden">
-          {items.map(it => {
+        {open && (
+          <div className="px-3 pt-3 pb-1">
+            <button
+              type="button"
+              onClick={openCmdK}
+              data-testid="sidebar-cmdk-trigger"
+              className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-[#141822] border border-ink-200/80 dark:border-white/[0.08] hover:border-ink-300 dark:hover:border-white/15 flex items-center justify-between text-[12px] text-ink-500 dark:text-ink-400 transition-[border-color,color] duration-150"
+            >
+              <span className="flex items-center gap-2 truncate"><Icon name="search" className="w-3.5 h-3.5 opacity-70"/><span>{lang === "id" ? "Cari cepat..." : "Quick jump..."}</span></span>
+              <kbd className="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-ink-100 dark:bg-white/[0.07] text-ink-500 dark:text-ink-300">Ctrl K</kbd>
+            </button>
+          </div>
+        )}
+        <nav className="p-2.5 space-y-0.5 flex-1 overflow-y-auto overflow-x-hidden">
+          {items.map((it, idx) => {
             const label = it.label ?? (it.labelKey ? t(it.labelKey) : "");
+            const isActive = active === it.id;
+            const showDivider = open && (it.id === "library" || it.id === "help") && idx > 0;
             return (
-              <button key={it.id} onClick={() => onChange(it.id)} title={open ? '' : label}
-                className={classNames(
-                  'w-full flex items-center gap-2.5 h-9 rounded-lg text-[13.5px] font-medium transition whitespace-nowrap',
-                  open ? 'justify-start px-3' : 'justify-center px-0',
-                  active === it.id
-                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
-                    : 'text-ink-600 dark:text-ink-300 hover:bg-ink-50 dark:hover:bg-ink-800/60',
-                )}>
-                <Icon name={it.icon} className="w-4 h-4 shrink-0" />
-                {open && (
-                  <>
-                    <span className="truncate">{label}</span>
-                    {it.badge != null && (
-                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 shrink-0">
-                        {it.badge}
-                      </span>
-                    )}
-                  </>
-                )}
-              </button>
+              <React.Fragment key={it.id}>
+                {showDivider && <div className="my-2 border-t border-ink-200/60 dark:border-white/[0.06]" />}
+                <button onClick={() => onChange(it.id)} title={open ? "" : label}
+                  className={classNames(
+                    'relative w-full flex items-center gap-2.5 h-8 rounded-lg text-[13px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98] whitespace-nowrap',
+                    open ? 'justify-start px-2.5' : 'justify-center px-0',
+                    isActive
+                      ? 'bg-ink-200/65 text-ink-950 dark:bg-white/[0.09] dark:text-white font-semibold'
+                      : 'text-ink-600 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 hover:bg-ink-200/40 dark:hover:bg-white/[0.04]',
+                  )}>
+                  {isActive && open && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand-600 dark:bg-brand-400" />}
+                  <Icon name={it.icon} className={classNames("w-4 h-4 shrink-0", isActive ? "text-brand-600 dark:text-brand-400" : "opacity-75")} />
+                  {open && (
+                    <>
+                      <span className="truncate">{label}</span>
+                      {it.badge != null && (
+                        <span className="ml-auto font-mono-num text-[11px] px-1.5 py-0.5 rounded-md bg-ink-200/70 dark:bg-white/[0.08] text-ink-700 dark:text-ink-300 shrink-0">
+                          {it.badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
-        {open && footer}
+        {open && <div className={typeof window !== "undefined" && window.__TAURI_INTERNALS__ ? "pb-12" : ""}>{footer}</div>}
       </aside>
     </>
   );
@@ -306,7 +325,7 @@ const LANGUAGE_SWITCH_TITLE = { en: 'Switch to Bahasa Indonesia', id: 'Switch to
 function TopBar({ title, subtitle, actions, breadcrumbs, theme, onToggleTheme, onSwitchRole, role, notifications = [], unreadCount = 0, onMarkAsRead, onMarkAllAsRead }) {
   const { lang, toggleLanguage } = useLanguage();
   return (
-    <header className="h-16 px-6 flex items-center justify-between border-b border-ink-200 dark:border-ink-800 bg-white/70 dark:bg-ink-900/60 backdrop-blur sticky top-0 z-20">
+    <header className="h-14 px-6 flex items-center justify-between border-b border-ink-200/80 dark:border-white/[0.08] bg-white/95 dark:bg-[#0E1117]/95 sticky top-0 z-20">
       <div className="min-w-0">
         {breadcrumbs && (
           <div className="flex items-center gap-1.5 text-[12px] text-ink-500 dark:text-ink-400 mb-0.5">
@@ -1894,9 +1913,129 @@ void main() {
   );
 }
 
+
+// ------------------------------------------------------------
+// Command Palette (Ctrl+K / Cmd+K) — 0ms instant keyboard navigation
+// ------------------------------------------------------------
+function CommandPalette({ go, role, onToggleTheme }) {
+  const { lang, toggleLanguage } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen(prev => !prev);
+        setQuery("");
+        setSelectedIdx(0);
+      } else if (e.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    const onCustomOpen = () => {
+      setOpen(true);
+      setQuery("");
+      setSelectedIdx(0);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("decideai:open-cmdk", onCustomOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("decideai:open-cmdk", onCustomOpen);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open) setTimeout(() => inputRef.current?.focus(), 0);
+  }, [open]);
+
+  const isId = lang === "id";
+  const commands = [
+    ...(role === "creator" ? [
+      { id: "new-case", label: isId ? "Buat Kasus Keputusan Baru" : "Create New Decision Case", hint: "#/cases/new", icon: "plus", run: () => go({ screen: "wizard" }) },
+      { id: "dash", label: isId ? "Buka Dashboard" : "Go to Dashboard", hint: "#/dashboard", icon: "home", run: () => go({ screen: "creator-dashboard", tab: "dashboard" }) },
+      { id: "cases", label: isId ? "Buka Semua Kasus" : "Go to My Cases", hint: "#/cases", icon: "layers", run: () => go({ screen: "creator-dashboard", tab: "cases" }) },
+      { id: "experts", label: isId ? "Direktori Pakar" : "Go to Experts Directory", hint: "#/experts", icon: "users", run: () => go({ screen: "creator-dashboard", tab: "experts" }) },
+      { id: "library", label: isId ? "Pustaka Template" : "Template Library", hint: "#/library", icon: "book", run: () => go({ screen: "creator-dashboard", tab: "library" }) },
+      { id: "settings", label: isId ? "Pengaturan Akun" : "Settings", hint: "#/settings", icon: "settings", run: () => go({ screen: "creator-dashboard", tab: "settings" }) },
+      { id: "tutorial", label: isId ? "Panduan Pembuat Kasus" : "Creator Tutorial", hint: "#/tutorial", icon: "info", run: () => go({ screen: "creator-tutorial" }) },
+    ] : role === "expert" ? [
+      { id: "exp-dash", label: isId ? "Dashboard Pakar" : "Expert Dashboard", hint: "#/expert/dashboard", icon: "home", run: () => go({ screen: "expert-dashboard" }) },
+      { id: "exp-tut", label: isId ? "Panduan Pakar" : "Expert Tutorial", hint: "#/expert/tutorial", icon: "info", run: () => go({ screen: "expert-tutorial" }) },
+    ] : []),
+    { id: "toggle-theme", label: isId ? "Ganti Mode Gelap / Terang" : "Toggle Dark / Light Theme", hint: "Theme", icon: "moon", run: () => onToggleTheme?.() },
+    { id: "toggle-lang", label: isId ? "Ganti Bahasa ke English" : "Switch Language to Bahasa Indonesia", hint: isId ? "EN" : "ID", icon: "book", run: () => toggleLanguage() },
+  ];
+
+  const filtered = commands.filter(c =>
+    !query.trim() || c.label.toLowerCase().includes(query.toLowerCase()) || c.hint.toLowerCase().includes(query.toLowerCase())
+  );
+
+  if (!open) return null;
+
+  const handleInputKeyDown = (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedIdx(i => (filtered.length ? (i + 1) % filtered.length : 0));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedIdx(i => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
+    } else if (e.key === "Enter" && filtered[selectedIdx]) {
+      e.preventDefault();
+      filtered[selectedIdx].run();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[90] bg-ink-950/50 flex items-start justify-center pt-[16vh] px-4" onClick={() => setOpen(false)} data-testid="command-palette">
+      <div className="w-full max-w-lg rounded-xl bg-white dark:bg-[#11141C] border border-ink-200 dark:border-white/10 shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2.5 px-3.5 h-12 border-b border-ink-200/80 dark:border-white/[0.08]">
+          <Icon name="search" className="w-4 h-4 text-ink-400 shrink-0" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={e => { setQuery(e.target.value); setSelectedIdx(0); }}
+            onKeyDown={handleInputKeyDown}
+            placeholder={isId ? "Ketik perintah atau tujuan..." : "Type a command or destination..."}
+            className="flex-1 bg-transparent border-0 text-[14px] text-ink-900 dark:text-ink-50 placeholder:text-ink-400 focus:outline-none focus:ring-0"
+          />
+          <kbd className="font-mono-num text-[10.5px] px-1.5 py-0.5 rounded bg-ink-100 dark:bg-white/[0.08] text-ink-500 dark:text-ink-400">ESC</kbd>
+        </div>
+        <div className="max-h-72 overflow-y-auto p-1.5">
+          {filtered.length === 0 ? (
+            <div className="py-8 text-center text-[13px] text-ink-400">{isId ? "Tidak ada perintah yang cocok." : "No matching commands."}</div>
+          ) : filtered.map((cmd, idx) => (
+            <button
+              key={cmd.id}
+              type="button"
+              onMouseEnter={() => setSelectedIdx(idx)}
+              onClick={() => { cmd.run(); setOpen(false); }}
+              className={classNames(
+                "w-full flex items-center justify-between gap-3 px-3 h-9 rounded-lg text-[13px] text-left",
+                idx === selectedIdx
+                  ? "bg-brand-50 dark:bg-white/[0.08] text-brand-700 dark:text-white font-medium"
+                  : "text-ink-700 dark:text-ink-300"
+              )}
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <Icon name={cmd.icon} className="w-4 h-4 opacity-75 shrink-0" />
+                <span className="truncate">{cmd.label}</span>
+              </span>
+              <span className="font-mono-num text-[11px] text-ink-400 shrink-0">{cmd.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 Object.assign(window, {
   Logo, Icon, Button, Input, Card, Badge, StatusBadge, MethodBadge, Avatar,
-  Sidebar, TopBar, Stepper,
+  Sidebar, TopBar, Stepper, CommandPalette,
   SaatyScaleInput, TFNSlider, ConsistencyIndicator, PairwiseMatrix,
   HierarchyViewer, WeightBarChart, AggregationToggle, ExpertStatusCard,
   Modal, StatCard, ExpertPasswordModal, CaseCard, NotificationCenter,

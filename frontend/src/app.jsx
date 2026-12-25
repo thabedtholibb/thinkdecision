@@ -234,6 +234,7 @@ function AppContent() {
       )}>
         {view}
       </div>
+      {isAuthenticated && <CommandPalette go={go} role={role} onToggleTheme={onToggleTheme} />}
       {toast && (
         <div className={classNames(
           'fixed left-1/2 z-[100] pointer-events-none anim-fade',

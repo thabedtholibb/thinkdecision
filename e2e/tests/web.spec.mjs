@@ -137,13 +137,21 @@ test.describe('Web Version (DecideAI.html)', () => {
     await page.locator('input[name="password"]').fill('password123');
     await page.getByRole('button', { name: /Sign in/i }).last().click();
 
-    // Creator dashboard + Sidebar labels visible + URL updated
+    // Creator dashboard + Command Center + Sidebar labels visible + URL updated
     const aside = page.locator('aside');
     await expect(aside).toBeVisible();
     await expect(page).toHaveURL(/#\/dashboard$/);
+    await expect(page.getByTestId('creator-command-center')).toBeVisible();
+    await expect(page.getByTestId('pipeline-filter-all')).toBeVisible();
     await expect(aside).toContainText('Dashboard');
     await expect(aside).toContainText('My Cases');
     await expect(aside).toContainText('Experts');
+
+    // Command Palette (Ctrl+K) opens & closes cleanly
+    await page.getByTestId('sidebar-cmdk-trigger').click();
+    await expect(page.getByTestId('command-palette')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('command-palette')).toBeHidden();
 
     // Sidebar collapse -> width shrinks to 64px, expand -> returns to 240px with labels
     const expandedWidth = (await aside.boundingBox()).width;

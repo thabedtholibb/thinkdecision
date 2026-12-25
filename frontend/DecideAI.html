@@ -88,14 +88,21 @@
   }
   .glow-brand { animation: glow 2s ease-in-out infinite; }
 
-  /* smooth theme transitions */
-  * {
-    transition: background-color 150ms ease-out,
-                border-color 150ms ease-out,
-                color 150ms ease-out,
-                box-shadow 200ms ease-out,
-                transform 200ms ease-out;
+  :root {
+    --ease-out-quart: cubic-bezier(0.23, 1, 0.32, 1);
+    --surface-canvas: #F6F7F9;
+    --surface-card: #FFFFFF;
+    --surface-sidebar: #FBFBFC;
   }
+  .dark {
+    --surface-canvas: #0B0D12;
+    --surface-card: #11141C;
+    --surface-sidebar: #0E1117;
+  }
+  .tabular-nums, .font-mono-num { font-variant-numeric: tabular-nums; }
+  .app-canvas { background-color: var(--surface-canvas); }
+  @keyframes popIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+  .anim-pop-in { animation: popIn 160ms var(--ease-out-quart) both; }
 
   /* skeleton loading pulse animation */
   @keyframes shimmer-skeleton {
@@ -172,9 +179,7 @@
   }
 
   /* improved button hover effects with better dark mode */
-  .dark button:hover:not(:disabled) {
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
-  }
+  
 
   /* card shadows for dark mode */
   .dark .shadow-md {

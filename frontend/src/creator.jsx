@@ -24,6 +24,8 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab })
   const [confirmDel, setConfirmDel] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [dashFilter, setDashFilter] = useState('all');
+  const [dashView, setDashView] = useState('table');
   const [cases, setCases] = useState([]); // Start with empty, fetch real data
   const [loading, setLoading] = useState(true);
 
@@ -131,8 +133,11 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab })
     item.id === 'cases' ? { ...item, badge: cases.length } : item
   );
 
+  const { lang } = useLanguage();
+  const isId = lang === "id";
+  const filteredDashCases = visibleCases.filter(c => dashFilter === "all" ? true : c.status === dashFilter);
   return (
-    <div className="flex min-h-screen bg-ink-50 dark:bg-ink-950">
+    <div className="flex min-h-screen app-canvas">
       <Sidebar items={navItems} active={navActive} onChange={onNav} isOpen={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)}
         footer={
           <div className="p-3 border-t border-ink-200 dark:border-ink-800 flex items-center gap-2">
@@ -165,68 +170,229 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab })
           {navActive === 'library'   && <LibraryView go={go}/>}
           {navActive === 'settings'  && <SettingsView user={user}/>}
           {navActive === 'dashboard' && (<>
-          {/* Simplified Dashboard - Focus on Actions */}
-          <div className="space-y-4">
-            {/* Cases Needing Action */}
-            <Card>
-              <div className="p-4 border-b border-ink-200 dark:border-ink-800">
-                <h2 className="font-serif text-[18px] text-ink-900 dark:text-ink-50">{t('creator.dash.needsAction')}</h2>
-                <p className="text-[12px] text-ink-500">{t('creator.dash.needsActionSub')}</p>
-              </div>
-              <div className="p-4">
-                {cases.filter(c => c.status === 'draft' || (c.status === 'active' && c.expertsCount > 0)).length === 0 ? (
-                  <div className="py-8 text-center text-ink-500">
-                    <Icon name="check" className="w-12 h-12 mx-auto mb-3 opacity-50"/>
-                    <p className="text-[14px]">{t('creator.dash.noActionNeeded')}</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {cases.filter(c => c.status === 'draft' || (c.status === 'active' && c.expertsCount > 0)).slice(0, 6).map(c => (
-                      <CaseCard key={c.id}
-                        data={c}
-                        onEdit={() => go({ screen: 'wizard', caseId: c.id })}
-                        onInvite={() => go({ screen: 'caseDetail', caseId: c.id })}
-                        onViewResults={() => go({ screen: 'results', caseId: c.id })}
-                        onDelete={() => setConfirmDel(c)}
-                      />
-                    ))}
-                  </div>
-                )}
-                {cases.filter(c => c.status === 'draft' || (c.status === 'active' && c.expertsCount > 0)).length > 6 && (
-                  <div className="mt-4 text-center">
-                    <Button variant="secondary" onClick={() => setNavActive('cases')}>{t('creator.dash.viewAllCases')}</Button>
-                  </div>
-                )}
+          <div className="max-w-[1360px] mx-auto space-y-5" data-testid="creator-command-center">
+            {/* 1. Compact Decision Pipeline Strip (clickable interactive filters) */}
+            <Card className="overflow-hidden">
+              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-ink-200/70 dark:divide-white/[0.07]">
+                {[
+                  { id: "all", label: isId ? "Semua Kasus" : "All Cases", count: cases.length, dot: "bg-brand-500", sub: isId ? "Total studi keputusan" : "Total decision studies" },
+                  { id: "active", label: isId ? "Aktif / Mengumpulkan" : "Collecting Judgments", count: activeCases, dot: "bg-sky-500", sub: isId ? `${totalExperts} pakar terlibat` : `${totalExperts} experts invited` },
+                  { id: "draft", label: isId ? "Draf" : "Drafts", count: draftCases, dot: "bg-ink-400", sub: isId ? "Belum dipublikasikan" : "Ready to configure" },
+                  { id: "completed", label: isId ? "Selesai" : "Completed", count: completedCases, dot: "bg-emerald-500", sub: isId ? "Siap dianalisis & ekspor" : "Ready for synthesis" },
+                ].map(seg => {
+                  const activeSeg = dashFilter === seg.id;
+                  return (
+                    <button
+                      key={seg.id}
+                      type="button"
+                      onClick={() => setDashFilter(seg.id)}
+                      data-testid={`pipeline-filter-${seg.id}`}
+                      className={classNames(
+                        "px-5 py-4 text-left transition-[background-color] duration-150 focus:outline-none",
+                        activeSeg
+                          ? "bg-brand-50/60 dark:bg-white/[0.05]"
+                          : "hover:bg-ink-50/80 dark:hover:bg-white/[0.025]"
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-[12px] font-medium text-ink-600 dark:text-ink-400">
+                          <span className={classNames("w-2 h-2 rounded-full", seg.dot)} />
+                          {seg.label}
+                        </span>
+                        {activeSeg && <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">{isId ? "Aktif" : "Active"}</span>}
+                      </div>
+                      <div className="mt-1.5 flex items-baseline gap-2.5">
+                        <span className="font-mono-num text-[26px] font-semibold tracking-tight text-ink-900 dark:text-white leading-none">{seg.count}</span>
+                        <span className="text-[11.5px] text-ink-400 dark:text-ink-500 truncate">{seg.sub}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </Card>
 
-            {/* Recent Cases */}
-            <Card>
-              <div className="p-4 border-b border-ink-200 dark:border-ink-800">
-                <h2 className="font-serif text-[18px] text-ink-900 dark:text-ink-50">{t('creator.dash.recentCases')}</h2>
-                <p className="text-[12px] text-ink-500">{t('creator.dash.recentCasesSub')}</p>
-              </div>
-              <div className="p-4">
-                {cases.length === 0 ? (
-                  <div className="py-8 text-center text-ink-500">
-                    <Icon name="layers" className="w-12 h-12 mx-auto mb-3 opacity-50"/>
-                    <p className="text-[14px]">{t('creator.dash.startNewCase')}</p>
+            {/* 2. Asymmetric Split Workspace: Primary Decision Queue + Contextual Studio Rail */}
+            <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5 items-start">
+              {/* Left: Primary Cases Table / Grid */}
+              <Card className="overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-ink-200/70 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <h2 className="font-serif text-[16px] text-ink-900 dark:text-ink-50 truncate">
+                      {isId ? "Ruang Kerja Kasus" : "Decision Workspace"}
+                    </h2>
+                    <span className="font-mono-num text-[11px] px-2 py-0.5 rounded-md bg-ink-100 dark:bg-white/[0.07] text-ink-600 dark:text-ink-300">
+                      {filteredDashCases.length}
+                    </span>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {cases.slice(0, 3).map(c => (
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <Icon name="search" className="w-3.5 h-3.5 text-ink-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchTerm}
+                        onChange={e => setSearchTerm(e.target.value)}
+                        placeholder={t("creator.dash.searchCases")}
+                        className="h-8 pl-8 pr-3 w-44 sm:w-52 rounded-lg bg-ink-50 dark:bg-[#141822] border border-ink-200/80 dark:border-white/[0.08] text-[12.5px] text-ink-800 dark:text-ink-100 placeholder:text-ink-400 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                    <div className="inline-flex p-0.5 rounded-lg bg-ink-100/90 dark:bg-white/[0.06] border border-ink-200/60 dark:border-white/[0.06]">
+                      <button
+                        type="button"
+                        onClick={() => setDashView("table")}
+                        className={classNames("px-2.5 h-7 rounded-md text-[11.5px] font-medium transition-[background-color,color] duration-150", dashView === "table" ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white shadow-xs" : "text-ink-500 hover:text-ink-800 dark:hover:text-ink-200")}
+                      >{isId ? "Tabel" : "Table"}</button>
+                      <button
+                        type="button"
+                        onClick={() => setDashView("grid")}
+                        className={classNames("px-2.5 h-7 rounded-md text-[11.5px] font-medium transition-[background-color,color] duration-150", dashView === "grid" ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white shadow-xs" : "text-ink-500 hover:text-ink-800 dark:hover:text-ink-200")}
+                      >{isId ? "Kartu" : "Grid"}</button>
+                    </div>
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="p-5 space-y-3">
+                    <SkeletonBar className="h-10 w-full" />
+                    <SkeletonBar className="h-10 w-full" />
+                    <SkeletonBar className="h-10 w-3/4" />
+                  </div>
+                ) : filteredDashCases.length === 0 ? (
+                  <div className="py-14 px-6 text-center">
+                    <div className="w-11 h-11 rounded-xl bg-ink-100 dark:bg-white/[0.06] grid place-items-center mx-auto mb-3 text-ink-500 dark:text-ink-400">
+                      <Icon name="layers" className="w-5 h-5" />
+                    </div>
+                    <p className="text-[14px] font-medium text-ink-800 dark:text-ink-100">
+                      {cases.length === 0 ? t("creator.dash.startNewCase") : (isId ? "Tidak ada kasus pada filter ini." : "No cases match this filter.")}
+                    </p>
+                    <p className="text-[12.5px] text-ink-500 dark:text-ink-400 mt-1 max-w-sm mx-auto">
+                      {cases.length === 0 ? (isId ? "Mulai studi AHP, ANP, Fuzzy, atau ISM pertama Anda dalam hitungan menit." : "Start your first AHP, ANP, Fuzzy, or ISM decision study in minutes.") : (isId ? "Ubah filter status atau kata kunci pencarian." : "Try clearing your status filter or search query.")}
+                    </p>
+                    <div className="mt-4 flex items-center justify-center gap-2">
+                      {cases.length === 0 ? (
+                        <Button icon="plus" onClick={() => go({ screen: "wizard" })}>{t("creator.dash.newCase")}</Button>
+                      ) : (
+                        <Button variant="secondary" size="sm" onClick={() => { setDashFilter("all"); setSearchTerm(""); }}>{isId ? "Tampilkan Semua" : "Reset Filters"}</Button>
+                      )}
+                    </div>
+                  </div>
+                ) : dashView === "grid" ? (
+                  <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {filteredDashCases.map(c => (
                       <CaseCard key={c.id}
                         data={c}
-                        onEdit={() => go({ screen: 'wizard', caseId: c.id })}
-                        onInvite={() => go({ screen: 'caseDetail', caseId: c.id })}
-                        onViewResults={() => go({ screen: 'results', caseId: c.id })}
+                        onEdit={() => go({ screen: "wizard", caseId: c.id })}
+                        onInvite={() => go({ screen: "caseDetail", caseId: c.id })}
+                        onViewResults={() => go({ screen: "results", caseId: c.id })}
                         onDelete={() => setConfirmDel(c)}
                       />
                     ))}
                   </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-ink-200/70 dark:border-white/[0.07] bg-[#FBFBFC] dark:bg-white/[0.02] text-[11px] font-semibold uppercase tracking-wider text-ink-500 dark:text-ink-400">
+                          <th className="py-2.5 pl-5 pr-3">{t("creator.col.case")}</th>
+                          <th className="py-2.5 px-3">{t("creator.col.method")}</th>
+                          <th className="py-2.5 px-3">{t("creator.col.status")}</th>
+                          <th className="py-2.5 px-3 text-right">{t("creator.col.progress")}</th>
+                          <th className="py-2.5 pl-3 pr-5 text-right">{isId ? "Aksi" : "Actions"}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-100 dark:divide-white/[0.05]">
+                        {filteredDashCases.map(c => {
+                          const expTotal = c.totalExperts ?? c.expertsCount ?? 0;
+                          const expDone = c.completedExperts ?? 0;
+                          const prog = c.progress ?? (expTotal > 0 ? Math.round((expDone / expTotal) * 100) : 0);
+                          return (
+                            <tr
+                              key={c.id}
+                              onClick={() => go({ screen: c.status === "draft" ? "wizard" : "caseDetail", caseId: c.id })}
+                              className="group cursor-pointer hover:bg-ink-50/90 dark:hover:bg-white/[0.03] transition-[background-color] duration-150"
+                            >
+                              <td className="py-3 pl-5 pr-3 max-w-[320px]">
+                                <div className="text-[13.5px] font-semibold text-ink-900 dark:text-ink-50 group-hover:text-brand-600 dark:group-hover:text-brand-400 truncate transition-[color] duration-150">{c.name}</div>
+                                {c.description && <div className="text-[12px] text-ink-500 dark:text-ink-400 truncate mt-0.5">{c.description}</div>}
+                              </td>
+                              <td className="py-3 px-3 whitespace-nowrap"><MethodBadge method={c.method} /></td>
+                              <td className="py-3 px-3 whitespace-nowrap"><StatusBadge status={c.status} /></td>
+                              <td className="py-3 px-3 whitespace-nowrap text-right">
+                                <div className="inline-flex items-center gap-2.5 justify-end">
+                                  <div className="w-16 h-1.5 rounded-full bg-ink-200/80 dark:bg-white/10 overflow-hidden">
+                                    <div className="h-full rounded-full bg-brand-600 dark:bg-brand-400 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, prog))}%` }} />
+                                  </div>
+                                  <span className="font-mono-num text-[12px] font-medium text-ink-700 dark:text-ink-300 w-9 text-right">{prog}%</span>
+                                </div>
+                                {expTotal > 0 && <div className="font-mono-num text-[10.5px] text-ink-400 mt-0.5">{expDone}/{expTotal} {isId ? "pakar" : "experts"}</div>}
+                              </td>
+                              <td className="py-3 pl-3 pr-5 whitespace-nowrap text-right" onClick={e => e.stopPropagation()}>
+                                <div className="inline-flex items-center gap-1">
+                                  <button type="button" onClick={() => go({ screen: "caseDetail", caseId: c.id })} className="h-7 px-2 rounded-md text-[11.5px] font-medium text-ink-600 dark:text-ink-300 hover:bg-ink-200/70 dark:hover:bg-white/[0.08] transition-[background-color] duration-150" title={isId ? "Undang & Kelola Pakar" : "Invite & Manage Experts"}>{isId ? "Undang" : "Invite"}</button>
+                                  <button type="button" onClick={() => go({ screen: "results", caseId: c.id })} className="h-7 px-2 rounded-md text-[11.5px] font-medium text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition-[background-color] duration-150">{isId ? "Hasil" : "Results"}</button>
+                                  <button type="button" onClick={() => go({ screen: "wizard", caseId: c.id })} className="w-7 h-7 grid place-items-center rounded-md text-ink-400 hover:text-ink-800 dark:hover:text-white hover:bg-ink-200/60 dark:hover:bg-white/[0.08]" title="Edit"><Icon name="edit" className="w-3.5 h-3.5" /></button>
+                                  <button type="button" onClick={() => setConfirmDel(c)} className="w-7 h-7 grid place-items-center rounded-md text-ink-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" title="Delete"><Icon name="trash" className="w-3.5 h-3.5" /></button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
+              </Card>
+
+              {/* Right: Contextual Studio Rail */}
+              <div className="space-y-4">
+                <Card className="p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-ink-500 dark:text-ink-400">{isId ? "Mulai Cepat Metode" : "Quick Launch Method"}</h3>
+                  </div>
+                  <div className="space-y-1.5">
+                    {[
+                      { code: "AHP", name: "Analytic Hierarchy Process", desc: isId ? "Hierarki kriteria & alternatif" : "Structured hierarchy & weights", tone: "brand" },
+                      { code: "ANP", name: "Analytic Network Process", desc: isId ? "Ketergantungan & supermatriks" : "Feedback & supermatrix network", tone: "sky" },
+                      { code: "FUZZY_AHP", name: "Fuzzy AHP (TFN)", desc: isId ? "Penilaian dengan ketidakpastian" : "Triangular fuzzy numbers", tone: "violet" },
+                      { code: "ISM", name: "ISM & MICMAC", desc: isId ? "Struktur elemen & daya dorong" : "Reachability & driver power", tone: "green" },
+                    ].map(m => (
+                      <button
+                        key={m.code}
+                        type="button"
+                        onClick={() => go({ screen: "wizard" })}
+                        className="w-full p-2.5 rounded-lg border border-transparent hover:border-ink-200/90 dark:hover:border-white/10 hover:bg-ink-50/80 dark:hover:bg-white/[0.04] text-left flex items-center justify-between gap-2 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-ink-900 dark:text-ink-100 truncate">{m.name}</div>
+                          <div className="text-[11.5px] text-ink-500 dark:text-ink-400 truncate">{m.desc}</div>
+                        </div>
+                        <Icon name="chevronR" className="w-3.5 h-3.5 text-ink-400 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </Card>
+
+                <Card className="p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-ink-500 dark:text-ink-400">{isId ? "Aktivitas Terbaru" : "Recent Activity"}</h3>
+                    {unreadCount > 0 && <span className="font-mono-num text-[10.5px] px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300">{unreadCount}</span>}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="text-[12.5px] text-ink-500 dark:text-ink-400 leading-relaxed">
+                      {isId ? "Belum ada aktivitas pakar terbaru. Undangan & kiriman penilaian akan muncul di sini." : "No recent expert activity yet. Invitations and submitted judgments will appear here."}
+                    </p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {notifications.map((n, i) => (
+                        <li key={n.id || i} className="text-[12.5px] leading-snug pb-2.5 border-b border-ink-100 dark:border-white/[0.06] last:border-0 last:pb-0">
+                          <div className="font-medium text-ink-800 dark:text-ink-100">{n.title || n.message}</div>
+                          {n.created_at && <div className="text-[11px] text-ink-400 mt-0.5">{new Date(n.created_at).toLocaleDateString()}</div>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
               </div>
-            </Card>
+            </div>
           </div>
           </>)}
           {navActive === 'dashboard_old' && (<>

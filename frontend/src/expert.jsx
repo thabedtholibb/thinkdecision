@@ -53,7 +53,7 @@ function ExpertDashboard({ go, theme, onToggleTheme, onSwitchRole, user }) {
   const selectedCase = invitations.find(it => (it.case_id || it.caseId) === selectedCaseId);
 
   return (
-    <div className="flex min-h-screen bg-ink-50 dark:bg-ink-950">
+    <div className="flex min-h-screen app-canvas">
       <Sidebar items={expertNav(t)} active="dashboard" onChange={(item) => {
         switch(item) {
           case 'dashboard': go({ screen: 'expert-dashboard' }); break;
@@ -82,13 +82,28 @@ function ExpertDashboard({ go, theme, onToggleTheme, onSwitchRole, user }) {
           onMarkAsRead={markAsRead}
           onMarkAllAsRead={markAllAsRead}
         />
-        <main className="p-6 space-y-6 anim-fade">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label={t('expert.dash.statActive')}    value={String(stats.activeCases || 0)}  delta={t('expert.dash.statActiveDelta')} icon="layers" tone="brand"/>
-            <StatCard label={t('expert.dash.statCompleted')} value={String(stats.completedCases || 0)}  delta={t('expert.dash.statCompletedDelta')} icon="check"  tone="green"/>
-            <StatCard label={t('expert.dash.statAvgCr')}     value={(stats.avgCR || 0).toFixed(2)} delta={stats.avgCR <= 0.10 ? t('expert.dash.belowThreshold') : t('expert.dash.aboveThreshold')} icon="sparkle" tone={stats.avgCR <= 0.10 ? "sky" : "amber"}/>
-            <StatCard label={t('expert.dash.statContrib')} value={String(stats.totalContributions || 0)} delta={t('expert.dash.statContribDelta')} icon="users" tone="amber"/>
-          </div>
+        <main className="p-6 max-w-[1360px] mx-auto space-y-5 anim-fade">
+          <Card className="overflow-hidden">
+            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-ink-200/70 dark:divide-white/[0.07]">
+              {[
+                { label: t("expert.dash.statActive"), value: String(stats.activeCases || 0), sub: t("expert.dash.statActiveDelta"), dot: "bg-brand-500" },
+                { label: t("expert.dash.statCompleted"), value: String(stats.completedCases || 0), sub: t("expert.dash.statCompletedDelta"), dot: "bg-emerald-500" },
+                { label: t("expert.dash.statAvgCr"), value: (stats.avgCR || 0).toFixed(3), sub: (stats.avgCR || 0) <= 0.10 ? t("expert.dash.belowThreshold") : t("expert.dash.aboveThreshold"), dot: (stats.avgCR || 0) <= 0.10 ? "bg-emerald-500" : "bg-amber-500" },
+                { label: t("expert.dash.statContrib"), value: String(stats.totalContributions || 0), sub: t("expert.dash.statContribDelta"), dot: "bg-sky-500" },
+              ].map((m, idx) => (
+                <div key={idx} className="px-5 py-4">
+                  <div className="inline-flex items-center gap-2 text-[12px] font-medium text-ink-500 dark:text-ink-400">
+                    <span className={classNames("w-2 h-2 rounded-full", m.dot)} />
+                    {m.label}
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2.5">
+                    <span className="font-mono-num text-[24px] font-semibold tracking-tight text-ink-900 dark:text-white leading-none">{m.value}</span>
+                    <span className="text-[11.5px] text-ink-400 dark:text-ink-500 truncate">{m.sub}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
 
           <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-5">
             <Card>
@@ -125,14 +140,14 @@ function ExpertDashboard({ go, theme, onToggleTheme, onSwitchRole, user }) {
                       <div
                         key={caseId}
                         className={classNames(
-                          'p-4 rounded-lg border-2 cursor-pointer transition',
-                          selectedCaseId === caseId ? `${colors.bg} ${colors.border} shadow-md` : `border-ink-200 dark:border-ink-700 hover:border-ink-300 dark:hover:border-ink-600`
+                          'p-4 rounded-xl border cursor-pointer transition-[border-color,background-color,box-shadow] duration-150',
+                          selectedCaseId === caseId ? "border-brand-500 bg-brand-50/35 dark:bg-brand-950/20 ring-2 ring-brand-500/20" : "border-ink-200/80 dark:border-white/[0.08] bg-white dark:bg-[#141822] hover:border-ink-300 dark:hover:border-white/15"
                         )}
                         onClick={() => setSelectedCaseId(caseId)}
                       >
                         <div className="flex items-start gap-3 mb-3">
-                          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 grid place-items-center text-white shrink-0">
-                            <Icon name="target" className="w-5 h-5"/>
+                          <div className="w-9 h-9 rounded-lg bg-ink-100 dark:bg-white/[0.07] border border-ink-200/70 dark:border-white/[0.08] grid place-items-center text-brand-600 dark:text-brand-400 shrink-0">
+                            <Icon name="target" className="w-4 h-4"/>
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="text-[13.5px] font-semibold text-ink-900 dark:text-ink-50 truncate">{caseName}</div>
