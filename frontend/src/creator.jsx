@@ -353,6 +353,7 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab })
                       { code: "AHP", name: "Analytic Hierarchy Process", desc: isId ? "Hierarki kriteria & alternatif" : "Structured hierarchy & weights", tone: "brand" },
                       { code: "ANP", name: "Analytic Network Process", desc: isId ? "Ketergantungan & supermatriks" : "Feedback & supermatrix network", tone: "sky" },
                       { code: "FUZZY_AHP", name: "Fuzzy AHP (TFN)", desc: isId ? "Penilaian dengan ketidakpastian" : "Triangular fuzzy numbers", tone: "violet" },
+                      { code: "FUZZY_ANP", name: "Fuzzy ANP (TFN)", desc: isId ? "Ketergantungan jaringan + fuzzy" : "Network feedback with fuzzy TFN", tone: "violet" },
                       { code: "ISM", name: "ISM & MICMAC", desc: isId ? "Struktur elemen & daya dorong" : "Reachability & driver power", tone: "green" },
                     ].map(m => (
                       <button
