@@ -265,6 +265,46 @@ async fn cmd_google_sign_in(
     sign_in_with_google(server_url, role.unwrap_or_else(|| "creator".into())).await
 }
 
+#[tauri::command]
+fn cmd_save_file(
+    app: tauri::AppHandle,
+    filename: String,
+    text: Option<String>,
+    bytes: Option<Vec<u8>>,
+) -> Result<String, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().desktop_dir())
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| format!("Cannot resolve Downloads directory: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create directory: {e}"))?;
+
+    let safe_name: String = filename
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => c,
+        })
+        .collect();
+    let final_name = if safe_name.trim().is_empty() {
+        "thinkdecision_export.txt".to_string()
+    } else {
+        safe_name
+    };
+    let dest = dir.join(&final_name);
+
+    if let Some(raw) = bytes {
+        std::fs::write(&dest, raw).map_err(|e| format!("Failed writing file: {e}"))?;
+    } else if let Some(txt) = text {
+        std::fs::write(&dest, txt.as_bytes()).map_err(|e| format!("Failed writing file: {e}"))?;
+    } else {
+        return Err("No file content provided".into());
+    }
+
+    Ok(dest.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -307,6 +347,7 @@ pub fn run() {
             cmd_stop_lan_session,
             cmd_sync_case_online,
             cmd_google_sign_in,
+            cmd_save_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Think Decision desktop application");

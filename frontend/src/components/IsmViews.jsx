@@ -655,11 +655,14 @@ function IsmResults({ data, caseData }) {
     bg.setAttribute("height", "100%");
     bg.setAttribute("fill", "#FFFFFF");
     clone.insertBefore(bg, clone.firstChild);
-    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" });
+    const svgXml = new XMLSerializer().serializeToString(clone);
+    const fname = `${safeSlug}_ISM_Digraph_${dateStr}.svg`;
+    if (typeof window.saveAppFile === "function") return window.saveAppFile(fname, svgXml, "image/svg+xml;charset=utf-8");
+    const blob = new Blob([svgXml], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${safeSlug}_ISM_Digraph_${dateStr}.svg`;
+    a.download = fname;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -734,9 +737,12 @@ function IsmResults({ data, caseData }) {
       ctx.fillText(label, legX + 18, y);
     });
 
+    const fname = `${safeSlug}_MICMAC_${dateStr}.png`;
+    const dataUrl = canvas.toDataURL("image/png");
+    if (typeof window.saveAppFile === "function") return window.saveAppFile(fname, dataUrl, "image/png");
     const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `${safeSlug}_MICMAC_${dateStr}.png`;
+    a.href = dataUrl;
+    a.download = fname;
     a.click();
   };
 

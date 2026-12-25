@@ -93,6 +93,8 @@ async function injectTauriMock(page) {
           case 'cmd_stop_lan_session':
             state.lanActive = false;
             return null;
+          case 'cmd_save_file':
+            return `C:\\Users\\Test\\Downloads\\${args.filename || 'file.csv'}`;
           case 'cmd_save_facilitator_judgments': {
             const c = state.cases.find((x) => x.id === args.caseId);
             const exp = c?.experts?.find((e) => e.expert_id === args.expertId);

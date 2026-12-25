@@ -61,6 +61,9 @@ function makeIdentityMatrix(n) {
 }
 
 function downloadTextBlob(filename, content, mime) {
+  if (typeof window.saveAppFile === "function") {
+    return window.saveAppFile(filename, content, mime);
+  }
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -289,17 +292,24 @@ function exportPrintableQuestionnaire(caseData, lang = 'en') {
       </div>
     </div>`;
 
-  const slug = (caseData?.name || 'questionnaire').replace(/\s+/g, '_');
+  const slug = (caseData?.name || 'questionnaire').replace(/[^a-zA-Z0-9_-]+/g, '_');
   if (window.html2pdf) {
     const el = document.createElement('div');
     el.innerHTML = html;
-    window.html2pdf().set({
+    const worker = window.html2pdf().set({
       margin: 8,
       filename: `${slug}_questionnaire.pdf`,
       image: { type: 'jpeg', quality: 0.96 },
       html2canvas: { scale: 2 },
       jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' },
-    }).from(el).save();
+    }).from(el);
+    if (window.desktopService?.isTauri?.() && typeof window.saveAppFile === "function") {
+      worker.outputPdf("blob").then(blob => window.saveAppFile(`${slug}_questionnaire.pdf`, blob, "application/pdf")).catch(() => {
+        downloadTextBlob(`${slug}_questionnaire.html`, `<!doctype html><html><body>${html}</body></html>`, "text/html;charset=utf-8;");
+      });
+    } else {
+      worker.save();
+    }
   } else {
     downloadTextBlob(`${slug}_questionnaire.html`, `<!doctype html><html><body>${html}</body></html>`, 'text/html;charset=utf-8;');
   }

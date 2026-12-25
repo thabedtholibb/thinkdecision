@@ -301,7 +301,61 @@ const desktopService = {
     invoke('cmd_sync_case_online', { caseId, serverUrl: serverUrl || getServerUrl(), authToken }),
 };
 
+
+// Universal file download/save helper: uses native Rust Downloads save in Tauri Desktop,
+// and standard Blob <a download> in Web browsers.
+async function saveAppFile(filename, content, mime = "application/octet-stream") {
+  const lang = window.__DECIDEAI_LANG__ === "id" ? "id" : "en";
+  if (isTauri()) {
+    try {
+      let payload = { filename };
+      if (content instanceof Blob) {
+        const buf = await content.arrayBuffer();
+        payload.bytes = Array.from(new Uint8Array(buf));
+      } else if (typeof content === "string" && content.startsWith("data:") && content.includes(";base64,")) {
+        const b64 = content.split(";base64,")[1] || "";
+        const bin = atob(b64);
+        const arr = new Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        payload.bytes = arr;
+      } else {
+        payload.text = String(content ?? "");
+      }
+      const savedPath = await invoke("cmd_save_file", payload);
+      window.dispatchEvent(new CustomEvent("decideai:toast", {
+        detail: {
+          message: lang === "id" ? `File tersimpan di Downloads: ${filename}` : `Saved to Downloads: ${filename}`,
+          type: "success",
+        },
+      }));
+      return savedPath;
+    } catch (err) {
+      console.error("[saveAppFile] Tauri native save failed:", err);
+      window.dispatchEvent(new CustomEvent("decideai:toast", {
+        detail: { message: (lang === "id" ? "Gagal menyimpan file: " : "Failed to save file: ") + (err?.message || err), type: "error" },
+      }));
+      throw err;
+    }
+  }
+  // Web browser fallback
+  const a = document.createElement("a");
+  let url = null;
+  if (typeof content === "string" && content.startsWith("data:")) {
+    a.href = content;
+  } else {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+    url = URL.createObjectURL(blob);
+    a.href = url;
+  }
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (url) URL.revokeObjectURL(url);
+  return filename;
+}
 Object.assign(window, {
+  saveAppFile,
   authService,
   casesService,
   expertsService,

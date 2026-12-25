@@ -3883,11 +3883,13 @@ function ExportTab({ caseData, resultData }) {
 
   const handleSVGExport = () => {
     const svgStr = buildHierarchySvgString();
+    const fname = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.svg`;
+    if (typeof window.saveAppFile === "function") return window.saveAppFile(fname, svgStr, "image/svg+xml;charset=utf-8");
     const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.svg`;
+    a.download = fname;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -3912,10 +3914,16 @@ function ExportTab({ caseData, resultData }) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      const link = document.createElement("a");
-      link.href = canvas.toDataURL("image/png");
-      link.download = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.png`;
-      link.click();
+      const fname = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.png`;
+      const dataUrl = canvas.toDataURL("image/png");
+      if (typeof window.saveAppFile === "function") {
+        await window.saveAppFile(fname, dataUrl, "image/png");
+      } else {
+        const link = document.createElement("a");
+        link.href = dataUrl;
+        link.download = fname;
+        link.click();
+      }
     } catch (error) {
       console.error("[PNGExport] Error:", error);
       alert(tx("Gagal mengekspor PNG: ") + error.message);

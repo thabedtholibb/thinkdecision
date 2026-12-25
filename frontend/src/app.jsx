@@ -199,6 +199,16 @@ function AppContent() {
     return () => window.removeEventListener('auth:expired', handleTokenExpired);
   }, [role, logout, go, route.screen]);
 
+  useEffect(() => {
+    const onToast = (e) => {
+      const detail = e?.detail;
+      if (!detail) return;
+      setToast(typeof detail === "string" ? { message: detail, type: "success" } : detail);
+      setTimeout(() => setToast(null), 4000);
+    };
+    window.addEventListener("decideai:toast", onToast);
+    return () => window.removeEventListener("decideai:toast", onToast);
+  }, []);
   const onToggleTheme = toggleTheme;
   const onSwitchRole = () => {
     if (role === 'creator') {

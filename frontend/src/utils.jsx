@@ -357,11 +357,15 @@ function downloadExcelWorkbook(filename, sheets) {
     '</Workbook>',
   ].join("\n");
 
+  const finalName = filename.endsWith(".xls") ? filename : `${filename}.xls`;
+  if (typeof window.saveAppFile === "function") {
+    return window.saveAppFile(finalName, xml, "application/vnd.ms-excel;charset=utf-8;");
+  }
   const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename.endsWith(".xls") ? filename : `${filename}.xls`;
+  a.download = finalName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
