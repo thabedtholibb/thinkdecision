@@ -43,12 +43,27 @@ app.use((req, res, next) => {
 // used to register a second, stricter CORS middleware after all routes and
 // the error handler, which never actually ran for API responses; that dead
 // duplicate has been removed, so CORS_ORIGIN below is what's really enforced).
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:8000')
-  .split(',')
-  .map(s => s.trim())
-  .filter(Boolean);
+const TAURI_DESKTOP_ORIGINS = [
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'tauri://localhost',
+  'http://localhost:1420',
+];
+const allowedOrigins = Array.from(new Set([
+  ...(process.env.CORS_ORIGIN || 'http://localhost:8000')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean),
+  ...TAURI_DESKTOP_ORIGINS,
+]));
 const corsOptions = {
-  origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+  origin: (origin, callback) => {
+    // Allow non-browser / server-to-server requests (no Origin header) and any whitelisted Web or Tauri Desktop origin
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
