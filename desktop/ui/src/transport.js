@@ -20,7 +20,7 @@ function getServerUrl() {
     localStorage.getItem(SERVER_KEY) ||
     window.__APP_CONFIG__?.API_URL ||
     import.meta.env?.VITE_API_URL ||
-    'http://localhost:3000/api/v1'
+    'https://thinkdecision-api.vercel.app/api/v1'
   ).replace(/\/$/, '');
 }
 
