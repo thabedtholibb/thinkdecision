@@ -78,6 +78,7 @@ function Landing({ go }) {
             </Card>
             <div className="absolute -top-4 -left-6 px-3 py-1.5 rounded-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 shadow-lg text-[11.5px] font-semibold text-brand-700 dark:text-brand-300">AHP</div>
             <div className="absolute top-1/3 -right-5 px-3 py-1.5 rounded-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 shadow-lg text-[11.5px] font-semibold text-sky-600 dark:text-sky-400">ANP</div>
+            <div className="absolute -bottom-3 -left-4 px-3 py-1.5 rounded-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 shadow-lg text-[11.5px] font-semibold text-violet-600 dark:text-violet-400">ISM-MICMAC</div>
             <div className="absolute -bottom-3 -right-2 px-3 py-1.5 rounded-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 shadow-lg text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400">Fuzzy</div>
           </div>
         </div>
@@ -87,15 +88,9 @@ function Landing({ go }) {
         <section className="px-8 lg:px-16 pb-10" data-testid="desktop-download-card">
           <Card className="p-6 sm:p-7 border border-brand-200/70 dark:border-brand-900/60 bg-gradient-to-br from-brand-50/70 via-white to-sky-50/50 dark:from-brand-950/30 dark:via-ink-900 dark:to-sky-950/20 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="max-w-xl">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300">
-                {t("landing.downloadBadge")}
-              </span>
-              <h2 className="font-display text-[22px] sm:text-[26px] text-ink-900 dark:text-ink-50 mt-2.5">
+              <h2 className="font-display text-[22px] sm:text-[26px] text-ink-900 dark:text-ink-50">
                 {t("landing.downloadTitle")}
               </h2>
-              <p className="text-[13.5px] text-ink-600 dark:text-ink-300 mt-1 leading-relaxed">
-                {t("landing.downloadDesc")}
-              </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
               <a
@@ -323,14 +318,17 @@ function LoginCreator({ go }) {
     <>
       {form.isSubmitting && <LoadingModal />}
       <AuthShell side={
-        <div>
-          <h2 className="font-serif text-[44px] leading-[1.05]">{t('loginCreator.sideTitle')}</h2>
-          <p className="text-white/80 text-[15px] mt-3 max-w-sm">
+        <div className="max-w-md">
+          <h2 className="font-serif text-[40px] leading-[1.08] tracking-tight">{t('loginCreator.sideTitle')}</h2>
+          <p className="text-white/80 text-[15px] leading-relaxed mt-3.5">
             {t('loginCreator.sideBody')}
           </p>
-          <ul className="space-y-2 mt-6 text-[13.5px] text-white/85">
+          <ul className="space-y-2.5 mt-7 pt-6 border-t border-white/15 text-[13.5px] text-white/90">
             {[t('loginCreator.feature1'), t('loginCreator.feature2'), t('loginCreator.feature3')].map(f => (
-              <li key={f} className="flex items-center gap-2"><Icon name="check" className="w-4 h-4"/>{f}</li>
+              <li key={f} className="flex items-start gap-2.5">
+                <Icon name="check" className="w-4 h-4 mt-0.5 shrink-0 text-white/75"/>
+                <span>{f}</span>
+              </li>
             ))}
           </ul>
         </div>
