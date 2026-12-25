@@ -28,7 +28,44 @@ function setServerUrl(url) {
   localStorage.setItem(SERVER_KEY, String(url || '').trim().replace(/\/$/, ''));
 }
 
-let onlineBearerToken = null;
+const TOKEN_STORAGE_KEY = 'decideai:token';
+let onlineBearerToken = (() => {
+  try {
+    if (typeof window !== "undefined") {
+      const hash = window.location.hash || "";
+      if (hash.includes("googleToken=")) {
+        const params = new URLSearchParams(hash.replace(/^#/, ""));
+        const tok = params.get("googleToken");
+        const newUser = params.get("newUser") === "1";
+        if (tok) {
+          sessionStorage.setItem(TOKEN_STORAGE_KEY, tok);
+          window.__DECIDEAI_GOOGLE_AUTH__ = { newUser };
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          return tok;
+        }
+      }
+      const qs = new URLSearchParams(window.location.search || "");
+      const authErr = qs.get("authError") || qs.get("error");
+      if (authErr) {
+        window.__DECIDEAI_GOOGLE_ERROR__ = authErr;
+        qs.delete("authError");
+        qs.delete("error");
+        const cleanQs = qs.toString();
+        window.history.replaceState(null, "", window.location.pathname + (cleanQs ? "?" + cleanQs : ""));
+      }
+      return sessionStorage.getItem(TOKEN_STORAGE_KEY) || null;
+    }
+  } catch (_) {}
+  return null;
+})();
+
+function setOnlineToken(tok) {
+  onlineBearerToken = tok || null;
+  try {
+    if (tok) sessionStorage.setItem(TOKEN_STORAGE_KEY, tok);
+    else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch (_) {}
+}
 
 async function httpRequest(method, endpoint, body) {
   const headers = { 'Content-Type': 'application/json' };
@@ -67,22 +104,34 @@ const authService = {
     if (getMode() === 'local') {
       return ok(await invoke('cmd_switch_local_role', { role: 'creator' }));
     }
-    return httpRequest('POST', '/auth/login/creator', { email, password });
+    const res = await httpRequest('POST', '/auth/login/creator', { email, password });
+    if (res?.token) setOnlineToken(res.token);
+    return res;
   },
   async loginExpert(email, password) {
     if (getMode() === 'local') {
       return ok(await invoke('cmd_switch_local_role', { role: 'expert' }));
     }
-    return httpRequest('POST', '/auth/login/expert', { email, password });
+    const res = await httpRequest('POST', '/auth/login/expert', { email, password });
+    if (res?.token) setOnlineToken(res.token);
+    return res;
   },
   async registerCreator(data) {
     if (getMode() === 'local') {
       return ok(await invoke('cmd_get_local_profile'));
     }
-    return httpRequest('POST', '/auth/register', data);
+    const res = await httpRequest('POST', '/auth/register', data);
+    if (res?.token) setOnlineToken(res.token);
+    return res;
+  },
+  async completeProfile(data) {
+    if (getMode() === 'local') {
+      return ok(await invoke('cmd_get_local_profile'));
+    }
+    return httpRequest('PATCH', '/users/me/profile', data);
   },
   async logout() {
-    onlineBearerToken = null;
+    setOnlineToken(null);
     if (getMode() === 'local') return ok(null);
     return httpRequest('POST', '/auth/logout', {});
   },
@@ -92,7 +141,7 @@ const authService = {
         serverUrl: getServerUrl(),
         role,
       });
-      if (outcome?.token) onlineBearerToken = outcome.token;
+      if (outcome?.token) setOnlineToken(outcome.token);
       setMode('online');
       return ok({ user: outcome?.user || outcome });
     }

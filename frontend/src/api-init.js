@@ -8,10 +8,39 @@ const BASE_URL = (window.__APP_CONFIG__ && window.__APP_CONFIG__.API_URL
 class APIClient {
   constructor() {
     this.token = null; // Store token in memory for Authorization header
+    try {
+      const hash = window.location.hash || "";
+      if (hash.includes("googleToken=")) {
+        const params = new URLSearchParams(hash.replace(/^#/, ""));
+        const tok = params.get("googleToken");
+        const newUser = params.get("newUser") === "1";
+        if (tok) {
+          this.token = tok;
+          sessionStorage.setItem("decideai:token", tok);
+          window.__DECIDEAI_GOOGLE_AUTH__ = { newUser };
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } else {
+        this.token = sessionStorage.getItem("decideai:token") || null;
+      }
+      const qs = new URLSearchParams(window.location.search || "");
+      const authErr = qs.get("authError") || qs.get("error");
+      if (authErr) {
+        window.__DECIDEAI_GOOGLE_ERROR__ = authErr;
+        qs.delete("authError");
+        qs.delete("error");
+        const cleanQs = qs.toString();
+        window.history.replaceState(null, "", window.location.pathname + (cleanQs ? "?" + cleanQs : ""));
+      }
+    } catch (_) {}
   }
 
   setToken(token) {
-    this.token = token;
+    this.token = token || null;
+    try {
+      if (token) sessionStorage.setItem("decideai:token", token);
+      else sessionStorage.removeItem("decideai:token");
+    } catch (_) {}
     console.log('[API] Token stored:', token ? 'yes' : 'no');
   }
 
@@ -163,24 +192,35 @@ const authService = {
   // sets on these responses (sent automatically via `credentials: 'include'`
   // in request()) — there is no token in the response body to store.
   async registerCreator(data) {
-    return apiClient.post('/auth/register', {
+    const res = await apiClient.post('/auth/register', {
       name: data.name,
       institution: data.institution,
       email: data.email,
       password: data.password,
       defaultMethod: data.defaultMethod || 'AHP',
     });
+    if (res?.token) apiClient.setToken(res.token);
+    return res;
   },
 
   async loginCreator(email, password) {
-    return apiClient.post('/auth/login/creator', { email, password });
+    const res = await apiClient.post('/auth/login/creator', { email, password });
+    if (res?.token) apiClient.setToken(res.token);
+    return res;
   },
 
   async loginExpert(email, password) {
-    return apiClient.post('/auth/login/expert', { email, password });
+    const res = await apiClient.post('/auth/login/expert', { email, password });
+    if (res?.token) apiClient.setToken(res.token);
+    return res;
+  },
+
+  async completeProfile(data) {
+    return apiClient.patch('/users/me/profile', data);
   },
 
   async logout() {
+    apiClient.setToken(null);
     await apiClient.post('/auth/logout', {});
   },
 

@@ -392,7 +392,7 @@ function LoginCreator({ go }) {
             )}
             <GoogleSignInButton
               role="creator"
-              onSuccess={(u) => { login({ role: u.role || "creator", ...u }); go({ screen: u.role === "expert" ? "expert-dashboard" : "creator-dashboard", role: u.role || "creator" }); }}
+              onSuccess={(u) => { const r = u.role || "creator"; login({ role: r, ...u }); const needsProfile = !u.institution || u.institution === "Google Account"; go({ screen: needsProfile ? "complete-profile" : (r === "expert" ? "expert-dashboard" : "creator-dashboard"), role: r }); }}
               onError={(msg) => setGoogleErr(msg)}
             />
           </>
@@ -600,4 +600,90 @@ function RegisterCreator({ go }) {
   );
 }
 
-Object.assign(window, { Landing, LoginCreator, LoginExpert, RegisterCreator });
+function CompleteProfile({ go, user }) {
+  const { login, logout } = useAuth();
+  const { t } = useLanguage();
+  const [f, setF] = useState({
+    name: user?.name || '',
+    inst: (user?.institution && user.institution !== 'Google Account') ? user.institution : '',
+    pw: '',
+    pw2: '',
+  });
+  const [errs, setErrs] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  const validate = () => {
+    const e = {};
+    if (!f.name.trim()) e.name = t('register.nameRequired');
+    if (!f.inst.trim()) e.inst = t('register.institutionRequired');
+    if (f.pw.length < 6) e.pw = t('register.passwordMin');
+    if (f.pw !== f.pw2) e.pw2 = t('register.passwordMismatch');
+    setErrs(e);
+    return !Object.keys(e).length;
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      const response = await window.authService.completeProfile({
+        name: f.name.trim(),
+        institution: f.inst.trim(),
+        password: f.pw,
+      });
+      const updated = response?.data || { ...user, name: f.name.trim(), institution: f.inst.trim() };
+      const targetRole = updated.role || user?.role || 'creator';
+      login({ role: targetRole, ...updated });
+      go({
+        screen: targetRole === 'expert' ? 'expert-dashboard' : 'creator-dashboard',
+        role: targetRole,
+        toast: t('completeProfile.success'),
+      });
+    } catch (error) {
+      setErrs({ submit: error?.message || t('completeProfile.failed') });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthShell accent={user?.role === 'expert' ? 'emerald' : 'brand'} side={
+      <div>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[11.5px] font-semibold mb-4">{t('completeProfile.badge')}</div>
+        <h2 className="font-serif text-[44px] leading-[1.05]">{t('completeProfile.sideTitle1')}<br/>{t('completeProfile.sideTitle2')}</h2>
+        <p className="text-white/80 text-[15px] mt-3 max-w-sm">{t('completeProfile.sideBody')}</p>
+      </div>
+    }>
+      <div data-testid="complete-profile-screen">
+        <h1 className="font-serif text-[30px] mb-1 text-ink-900 dark:text-ink-50">{t('completeProfile.title')}</h1>
+        <p className="text-[13.5px] text-ink-500 mb-5">{t('completeProfile.subtitle')}</p>
+        {user?.email && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">{t('completeProfile.verifiedEmail')}</div>
+              <div className="text-[13.5px] font-medium text-ink-900 dark:text-ink-50 truncate">{user.email}</div>
+            </div>
+            <Icon name="check" className="w-4 h-4 text-emerald-600 shrink-0"/>
+          </div>
+        )}
+        <form onSubmit={submit} className="space-y-3.5">
+          <Input label={t('register.fullName')} icon="user" placeholder={t('register.namePlaceholder')} value={f.name} error={errs.name} onChange={e=>setF({...f, name:e.target.value})}/>
+          <Input label={t('register.institution')} icon="book" placeholder={t('register.institutionPlaceholder')} value={f.inst} error={errs.inst} onChange={e=>setF({...f, inst:e.target.value})}/>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label={t('auth.password')} icon="lock" type="password" value={f.pw} error={errs.pw} onChange={e=>setF({...f, pw:e.target.value})}/>
+            <Input label={t('register.confirm')} icon="lock" type="password" value={f.pw2} error={errs.pw2} onChange={e=>setF({...f, pw2:e.target.value})}/>
+          </div>
+          <p className="text-[11.5px] text-ink-500 -mt-1">{t('completeProfile.passwordHelper')}</p>
+          {errs.submit && <div className="text-[12px] text-rose-600">{errs.submit}</div>}
+          <Button type="submit" full size="lg" iconRight="arrowR" disabled={loading} data-testid="btn-complete-profile-submit">{loading ? t('completeProfile.submitting') : t('completeProfile.submit')}</Button>
+        </form>
+        <div className="mt-5 text-center">
+          <a href="#" onClick={e=>{e.preventDefault(); logout(); go({screen:"landing", role:null});}} className="text-[12px] text-ink-500 hover:underline">{t('auth.backHome')}</a>
+        </div>
+      </div>
+    </AuthShell>
+  );
+}
+
+Object.assign(window, { Landing, LoginCreator, LoginExpert, RegisterCreator, CompleteProfile });

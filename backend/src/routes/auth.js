@@ -170,6 +170,7 @@ router.post('/register', loginLimiter, validate(registerSchema), asyncHandler(as
     success: true,
     message: 'Creator registered successfully',
     data: user,
+    token: accessToken,
   });
 }));
 
@@ -203,8 +204,7 @@ router.post('/login/creator', loginLimiter, validate(loginSchema), asyncHandler(
   res.json({
     success: true,
     data: user,
-    // No token in the body: the httpOnly cookie above is the only place the
-    // access token lives, so client-side JS (and any XSS) can never read it.
+    token: accessToken,
   });
 }));
 
@@ -232,6 +232,7 @@ router.post('/login/expert', loginLimiter, validate(loginSchema), asyncHandler(a
   res.json({
     success: true,
     data: user,
+    token: accessToken,
   });
 }));
 
@@ -421,7 +422,7 @@ router.get('/google/callback', asyncHandler(async (req, res) => {
     return res.redirect(`${target}?error=${encodeURIComponent(err.message || "Login failed")}`);
   }
 
-  const { user, accessToken, refreshToken } = result;
+  const { user, accessToken, refreshToken, isNewUser } = result;
   if (decodedState.desktopRedirect && isValidDesktopLoopback(decodedState.desktopRedirect)) {
     const cbParams = new URLSearchParams({
       token: accessToken,
@@ -429,6 +430,7 @@ router.get('/google/callback', asyncHandler(async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      newUser: isNewUser ? '1' : '0',
     });
     return res.redirect(`${decodedState.desktopRedirect}?${cbParams.toString()}`);
   }
@@ -445,7 +447,7 @@ router.get('/google/callback', asyncHandler(async (req, res) => {
     sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
-  return res.redirect(`${frontendUrl}?googleAuth=ok`);
+  return res.redirect(`${frontendUrl}#googleToken=${encodeURIComponent(accessToken)}&newUser=${isNewUser ? '1' : '0'}`);
 }));
 
 module.exports = router;

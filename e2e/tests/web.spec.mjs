@@ -45,6 +45,11 @@ async function mockWebApi(page, activeUser = null) {
     const url = route.request().url();
     const method = route.request().method();
 
+    if (url.endsWith('/users/me/profile') && method === 'PATCH') {
+      const body = route.request().postDataJSON();
+      currentUser = { ...(currentUser || MOCK_CREATOR), name: body.name, institution: body.institution };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: currentUser }) });
+    }
     if (url.endsWith('/users/me')) {
       if (!currentUser) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Unauthorized' }) });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: currentUser }) });
@@ -156,5 +161,34 @@ test.describe('Web Version (DecideAI.html)', () => {
     await expect(page.locator('aside')).toContainText('My Cases');
     await expect(page.locator('aside')).toContainText('Experts');
     await expect(page.locator('h1')).toContainText(/Create New Case/i);
+  });
+
+  test('Google OAuth callback routes new users to Complete Profile and then into Creator Dashboard', async ({ page }) => {
+    const newGoogleUser = {
+      id: 'u-google-1',
+      name: 'Thabed Google',
+      email: 'thabed@gmail.com',
+      institution: 'Google Account',
+      role: 'creator',
+      default_method: 'AHP',
+    };
+    await mockWebApi(page, newGoogleUser);
+    await page.goto('/DecideAI.html#googleToken=fake-google-jwt&newUser=1');
+
+    // Hash should be cleaned and CompleteProfile screen should appear automatically
+    await expect(page.getByTestId('complete-profile-screen')).toBeVisible({ timeout: 15000 });
+    await expect(page).not.toHaveURL(/googleToken=/);
+    await expect(page.getByTestId('complete-profile-screen')).toContainText('thabed@gmail.com');
+
+    // Fill institution + password and submit
+    const inputs = page.locator('[data-testid="complete-profile-screen"] input');
+    await inputs.nth(1).fill('IPB University');
+    await inputs.nth(2).fill('secret123');
+    await inputs.nth(3).fill('secret123');
+    await page.getByTestId('btn-complete-profile-submit').click();
+
+    // Should navigate into Creator Dashboard
+    await expect(page.locator('aside')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('aside')).toContainText('My Cases');
   });
 });

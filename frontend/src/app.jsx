@@ -15,10 +15,34 @@ function AppContent() {
   const CREATOR_SCREENS = ['creator-dashboard', 'wizard', 'caseDetail', 'results', 'creator-tutorial'];
   const EXPERT_SCREENS = ['expert-dashboard', 'expert-fill', 'expert-tutorial'];
 
+  // Handle Google OAuth callback redirect: route new users to CompleteProfile,
+  // returning users directly into their dashboard, or surface any OAuth error.
+  useEffect(() => {
+    if (!authChecked) return;
+    if (window.__DECIDEAI_GOOGLE_ERROR__) {
+      const msg = window.__DECIDEAI_GOOGLE_ERROR__;
+      delete window.__DECIDEAI_GOOGLE_ERROR__;
+      go({ screen: 'login-creator', toast: { message: msg, type: 'error' } });
+      return;
+    }
+    if (isAuthenticated && window.__DECIDEAI_GOOGLE_AUTH__) {
+      const g = window.__DECIDEAI_GOOGLE_AUTH__;
+      delete window.__DECIDEAI_GOOGLE_AUTH__;
+      const needsProfile = g.newUser || !user?.institution || user?.institution === 'Google Account';
+      if (needsProfile) {
+        go({ screen: 'complete-profile', role });
+      } else {
+        go({ screen: role === 'expert' ? 'expert-dashboard' : 'creator-dashboard', role });
+      }
+    }
+  }, [authChecked, isAuthenticated, role, user]);
+
   useEffect(() => {
     if (!authChecked) return;
     const screen = route.screen;
-    if (CREATOR_SCREENS.includes(screen)) {
+    if (screen === 'complete-profile') {
+      if (!isAuthenticated) go({ screen: 'login-creator' });
+    } else if (CREATOR_SCREENS.includes(screen)) {
       if (!isAuthenticated) go({ screen: 'login-creator' });
       else if (role !== 'creator') go({ screen: 'expert-dashboard' });
     } else if (EXPERT_SCREENS.includes(screen)) {
@@ -112,6 +136,7 @@ function AppContent() {
     case 'login-creator':      view = <ErrorBoundary><LoginCreator {...props}/></ErrorBoundary>; break;
     case 'login-expert':       view = <ErrorBoundary><LoginExpert {...props}/></ErrorBoundary>; break;
     case 'register':           view = <ErrorBoundary><RegisterCreator {...props}/></ErrorBoundary>; break;
+    case 'complete-profile':   view = <ErrorBoundary><CompleteProfile {...props}/></ErrorBoundary>; break;
     case 'creator-dashboard':  view = <ErrorBoundary><CreatorDashboard {...props}/></ErrorBoundary>; break;
     case 'creator-tutorial':   view = <ErrorBoundary><TutorialPage {...props} role="creator"/></ErrorBoundary>; break;
     case 'wizard':             view = <ErrorBoundary><CaseWizard {...props}/></ErrorBoundary>; break;

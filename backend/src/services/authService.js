@@ -46,7 +46,7 @@ const generateAccessToken = (user) => {
   return jwt.sign(
     { id: user.id, email: user.email, role: user.role, type: 'access' },
     process.env.JWT_SECRET,
-    { expiresIn: '10m' }
+    { expiresIn: '12h' }
   );
 };
 
@@ -250,12 +250,33 @@ const loginOrCreateGoogleUser = async ({ email, name, roleHint = 'creator' }) =>
     user = created;
   }
 
+  const needsProfile = !existing || !user.institution || user.institution === 'Google Account';
   const accessToken = generateAccessToken(user);
   const refreshToken = generateRefreshToken(user);
-  return { user, accessToken, refreshToken };
+  return { user, accessToken, refreshToken, isNewUser: needsProfile };
 };
+
+const completeProfile = async (userId, { name, institution, password }) => {
+  const updates = {
+    name: String(name || '').trim(),
+    institution: String(institution || '').trim(),
+  };
+  if (password) {
+    updates.password_hash = await hashPassword(password);
+  }
+  const { data: user, error } = await supabase
+    .from('users')
+    .update(updates)
+    .eq('id', userId)
+    .select('id, email, name, role, institution, default_method, created_at')
+    .single();
+  if (error) throw error;
+  return user && { ...user, default_method: user.default_method && methods.normalizeCode(user.default_method) };
+};
+
 module.exports = {
   loginOrCreateGoogleUser,
+  completeProfile,
   registerCreator,
   loginCreator,
   loginExpert,
