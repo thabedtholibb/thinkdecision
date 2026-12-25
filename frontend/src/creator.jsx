@@ -1213,6 +1213,23 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
   const [showAddExpertForm, setShowAddExpertForm] = useState(false);
   const [newExpertForm, setNewExpertForm] = useState({ name: '', email: '', role: '', institution: '' });
   const [weighting, setWeighting] = useState(false);
+  const [entryMode, setEntryMode] = useState('invite'); // 'invite' | 'manual'
+  const [manualJudgments, setManualJudgments] = useState({});
+  const draftCaseForManual = useMemo(() => {
+    const flatCriteria = [];
+    (crits || []).forEach(c => {
+      flatCriteria.push({ id: c.id, name: c.name, level: 1, parent_criteria_id: null });
+      (c.subs || []).forEach(s => {
+        flatCriteria.push({ id: s.id, name: s.name, level: 2, parent_criteria_id: c.id });
+      });
+    });
+    return {
+      name: info.name || "Untitled Case",
+      method: info.method || "AHP",
+      criteria: flatCriteria,
+      alternatives: (alts || []).map(a => ({ id: a.id, name: a.name })),
+    };
+  }, [info.name, info.method, crits, alts]);
 
   const filteredExperts = newExpertSearch.trim() ? allExperts.filter(e =>
     !experts.find(x => x.email === e.email) &&
@@ -1790,10 +1807,54 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
 
           {step === 2 && (
             <Card className="p-6 anim-fade space-y-6">
-              <div>
-                <h2 className="font-serif text-[28px] font-medium text-ink-900 dark:text-ink-50">{tx("Undang Pakar")}</h2>
-                <p className="text-[13px] text-ink-500 dark:text-ink-400 mt-2">{tx("Tambahkan email pakar yang akan menerima undangan untuk melakukan penilaian berpasangan. Anda dapat mengatur bobot agregasi untuk setiap pakar jika diperlukan.")}</p>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-ink-200/70 dark:border-white/[0.07]">
+                <div>
+                  <h2 className="font-serif text-[26px] font-medium text-ink-900 dark:text-ink-50">
+                    {entryMode === "manual" ? tx("Input Penilaian Manual oleh Pembuat Kasus") : tx("Undang Pakar")}
+                  </h2>
+                  <p className="text-[13px] text-ink-500 dark:text-ink-400 mt-1">
+                    {entryMode === "manual"
+                      ? tx("Masukkan nama pakar dan isi penilaian langsung (atau impor CSV) sambil melihat pembaruan skor & CR secara real-time.")
+                      : tx("Tambahkan email pakar yang akan menerima undangan untuk melakukan penilaian berpasangan. Anda dapat mengatur bobot agregasi untuk setiap pakar jika diperlukan.")}
+                  </p>
+                </div>
+                <div className="inline-flex p-1 rounded-xl bg-ink-100 dark:bg-white/[0.06] border border-ink-200/70 dark:border-white/[0.08] shrink-0 self-start">
+                  <button
+                    type="button"
+                    data-testid="wizard-mode-invite"
+                    onClick={() => setEntryMode("invite")}
+                    className={classNames(
+                      "px-3.5 h-8 rounded-lg text-[12.5px] font-semibold transition-[background-color,color] duration-150",
+                      entryMode === "invite"
+                        ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white shadow-xs"
+                        : "text-ink-500 hover:text-ink-800 dark:hover:text-ink-200"
+                    )}
+                  >{tx("Undang Pakar")}</button>
+                  <button
+                    type="button"
+                    data-testid="wizard-mode-manual"
+                    onClick={() => setEntryMode("manual")}
+                    className={classNames(
+                      "px-3.5 h-8 rounded-lg text-[12.5px] font-semibold transition-[background-color,color] duration-150",
+                      entryMode === "manual"
+                        ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white shadow-xs"
+                        : "text-ink-500 hover:text-ink-800 dark:hover:text-ink-200"
+                    )}
+                  >{tx("Input Manual")}</button>
+                </div>
               </div>
+
+              {entryMode === "manual" ? (
+                <WizardDirectEntry
+                  draftCase={draftCaseForManual}
+                  experts={experts}
+                  setExperts={setExperts}
+                  manualJudgments={manualJudgments}
+                  setManualJudgments={setManualJudgments}
+                  weighting={weighting}
+                  setWeighting={setWeighting}
+                />
+              ) : (<>
 
               {!showAddExpertForm ? (
                 <div className="rounded-lg border border-ink-200 dark:border-ink-800 p-3.5 relative">
@@ -1923,6 +1984,7 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
                   </tbody>
                 </table>
               </div>
+              </>)}
             </Card>
           )}
 
@@ -2151,6 +2213,40 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
               // Save to backend (POST /cases/publish returns { data, invited, failed })
               const response = await window.casesService.publishCase(casePayload);
               const caseId = response.data?.id;
+
+              // If Creator entered manual judgments in Step 3, persist them via facilitator endpoint
+              if (caseId && entryMode === "manual" && Object.keys(manualJudgments).length > 0 && window.casesService?.saveFacilitatorJudgments) {
+                try {
+                  const detailRes = await window.casesService.getCaseById(caseId);
+                  const savedCase = detailRes?.data || response.data;
+                  const savedLevels = window.buildCaseLevels ? window.buildCaseLevels(savedCase) : [];
+                  const draftLevels = window.buildCaseLevels ? window.buildCaseLevels(draftCaseForManual) : [];
+                  const savedExperts = savedCase?.experts || [];
+                  for (const se of savedExperts) {
+                    const emailKey = (se.email || se.users?.email || "").toLowerCase();
+                    const entry = manualJudgments[emailKey] || Object.entries(manualJudgments).find(([k]) => k.toLowerCase() === emailKey)?.[1];
+                    if (!entry) continue;
+                    const expertId = se.expert_id || se.id;
+                    if (!expertId) continue;
+                    const judgmentsByLevel = savedLevels.map((slv, idx) => {
+                      const dlv = draftLevels[idx] || slv;
+                      if (slv.isIsm) {
+                        return { levelId: slv.levelId, matrix: entry.ismMap || {}, matrixOrder: slv.items.map(x => x.id) };
+                      }
+                      const mat = entry.matrices?.[dlv.levelId] || Array.from({ length: slv.items.length }, () => Array(slv.items.length).fill(1));
+                      return { levelId: slv.levelId, matrix: mat, matrixOrder: null };
+                    });
+                    await window.casesService.saveFacilitatorJudgments(caseId, expertId, {
+                      judgmentsByLevel,
+                      collectionMethod: entry.collectionMethod || "interview",
+                      notes: entry.notes || "",
+                      submit: true,
+                    });
+                  }
+                } catch (facErr) {
+                  console.error("Failed saving manual wizard judgments:", facErr);
+                }
+              }
               const invited = response.invited || response.data?.invited || [];
               const failed = response.failed || response.data?.failed || [];
 

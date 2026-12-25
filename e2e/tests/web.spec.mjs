@@ -205,4 +205,48 @@ test.describe('Web Version (DecideAI.html)', () => {
     await expect(page.locator('aside')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('aside')).toContainText('My Cases');
   });
+
+  test('Wizard Step 3 supports Manual Entry by Creator with real-time Live Score & CR updates', async ({ page }) => {
+    await mockWebApi(page, MOCK_CREATOR);
+    await page.goto('/DecideAI.html#/cases/new');
+
+    // Step 1: Case Info
+    await expect(page.locator('h1')).toContainText(/Create New Case/i, { timeout: 15000 });
+    await page.locator('input').first().fill('Campus Transport Priority');
+    const dtInput = page.locator('input[type="datetime-local"], input[type="date"]').first();
+    const dtType = await dtInput.getAttribute('type');
+    await dtInput.fill(dtType === 'datetime-local' ? '2027-12-31T23:59' : '2027-12-31');
+    await page.getByRole('button', { name: /Next/i }).click();
+
+    // Step 2: Hierarchy — add 2 criteria & 2 alternatives
+    await expect(page.getByText(/Step 2 of 4/i)).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: /Add Criterion/i }).click();
+    await page.getByRole('button', { name: /Add Criterion/i }).click();
+    await page.getByRole('button', { name: /Add Alternative/i }).click();
+    await page.getByRole('button', { name: /Add Alternative/i }).click();
+    await page.getByRole('button', { name: /Next/i }).click();
+
+    // Step 3: Switch from Invite Experts to Manual Entry
+    await expect(page.getByTestId('wizard-mode-manual')).toBeVisible();
+    await page.getByTestId('wizard-mode-manual').click();
+    await expect(page.getByTestId('wizard-direct-entry')).toBeVisible();
+
+    // Add manual expert without email
+    await page.getByTestId('direct-expert-name').fill('Prof. Hendra');
+    await page.getByTestId('direct-expert-institution').fill('IPB University');
+    await page.getByTestId('btn-add-direct-expert').click();
+
+    // Live Score & CR panel must appear
+    const livePanel = page.getByTestId('live-score-panel');
+    await expect(livePanel).toBeVisible();
+    await expect(page.getByTestId('live-cr-value')).toBeVisible();
+
+    const beforeText = await livePanel.textContent();
+    // Click intensity 7 on pair (0, 1) and verify live scores update immediately
+    await page.getByTestId('direct-scale-0-1-7').click();
+    await expect(async () => {
+      const afterText = await livePanel.textContent();
+      expect(afterText).not.toBe(beforeText);
+    }).toPass();
+  });
 });

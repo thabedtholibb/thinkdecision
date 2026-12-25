@@ -417,6 +417,9 @@ const UI_TEXT = {
 
     // ---- Tutorial page chrome ----
     'Keluar': 'Sign out',
+    'Input Penilaian Manual oleh Pembuat Kasus': 'Manual Judgment Entry by Case Creator',
+    'Masukkan nama pakar dan isi penilaian langsung (atau impor CSV) sambil melihat pembaruan skor & CR secara real-time.': 'Enter expert names and fill judgments directly (or import CSV) with real-time live score & CR updates.',
+    'Input Manual': 'Manual Entry',
     'Panduan Penggunaan': 'User Guide',
     'Pelajari cara menggunakan setiap metode': 'Learn how to use each method',
 

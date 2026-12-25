@@ -410,7 +410,7 @@ function FacilitatorEntryModal({ open, onClose, caseData, expert, onSaved }) {
     if (lv.isIsm) return null;
     const mat = matrices[lv.levelId];
     if (!mat || mat.length < 3 || !window.ahpCRfromMatrix) return 0;
-    return window.ahpCRfromMatrix(mat).cr;
+    const res = window.ahpCRfromMatrix(mat); return res?.CR ?? res?.cr ?? 0;
   };
 
   const pairsOf = (lv) => {
@@ -618,10 +618,491 @@ function FacilitatorEntryModal({ open, onClose, caseData, expert, onSaved }) {
   );
 }
 
+
+// ============================================================
+// Wizard Step 3 — Direct / Manual Entry by Creator + Live Score
+// ============================================================
+function WizardDirectEntry({ draftCase, experts, setExperts, manualJudgments, setManualJudgments, weighting, setWeighting }) {
+  const { lang } = useLanguage();
+  const isId = lang === "id";
+  const levels = useMemo(() => buildCaseLevels(draftCase), [draftCase]);
+  const isIsm = normMethod(draftCase?.method) === "ISM";
+
+  const [activeExpertEmail, setActiveExpertEmail] = useState(() => experts[0]?.email || "");
+  const [activeLevelIdx, setActiveLevelIdx] = useState(0);
+  const [scoreScope, setScoreScope] = useState("expert"); // "expert" | "group"
+  const [newExp, setNewExp] = useState({ name: "", institution: "", email: "", collectionMethod: "interview", notes: "" });
+  const [importMsg, setImportMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (experts.length > 0 && !experts.some(e => e.email === activeExpertEmail)) {
+      setActiveExpertEmail(experts[0].email);
+    }
+  }, [experts, activeExpertEmail]);
+
+  useEffect(() => {
+    if (activeLevelIdx >= levels.length) setActiveLevelIdx(0);
+  }, [levels.length, activeLevelIdx]);
+
+  const ensureExpertEntry = (email) => {
+    const existing = manualJudgments[email];
+    if (existing) return existing;
+    const matrices = {};
+    levels.forEach(lv => { if (!lv.isIsm) matrices[lv.levelId] = makeIdentityMatrix(lv.items.length); });
+    return { matrices, ismMap: {}, collectionMethod: "interview", notes: "" };
+  };
+
+  const activeEntry = activeExpertEmail ? ensureExpertEntry(activeExpertEmail) : null;
+  const activeLevel = levels[activeLevelIdx] || null;
+
+  const updateActiveEntry = (updater) => {
+    if (!activeExpertEmail) return;
+    setManualJudgments(prev => {
+      const base = prev[activeExpertEmail] || ensureExpertEntry(activeExpertEmail);
+      return { ...prev, [activeExpertEmail]: updater(base) };
+    });
+  };
+
+  const addManualExpert = (e) => {
+    if (e) e.preventDefault();
+    const name = newExp.name.trim();
+    if (!name) { setErr(isId ? "Nama pakar wajib diisi." : "Expert name is required."); return; }
+    setErr("");
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || "expert";
+    const email = (newExp.email || "").trim().toLowerCase() || `${slug}.${Date.now().toString(36).slice(-4)}@manual.thinkdecision.local`;
+    if (experts.some(x => x.email === email)) {
+      setErr(isId ? "Pakar dengan email tersebut sudah ada." : "An expert with that email already exists.");
+      return;
+    }
+    const added = {
+      id: `manual-${Date.now().toString(36)}`,
+      name,
+      email,
+      role: isId ? "Pakar (Input Manual)" : "Expert (Manual Entry)",
+      institution: newExp.institution.trim() || (isId ? "Input Langsung" : "Direct Entry"),
+      weight: 1.0,
+      status: "in_progress",
+      isManual: true,
+    };
+    setExperts(prev => [...prev, added]);
+    const initMatrices = {};
+    levels.forEach(lv => { if (!lv.isIsm) initMatrices[lv.levelId] = makeIdentityMatrix(lv.items.length); });
+    setManualJudgments(prev => ({
+      ...prev,
+      [email]: {
+        matrices: initMatrices,
+        ismMap: {},
+        collectionMethod: newExp.collectionMethod || "interview",
+        notes: newExp.notes || "",
+      },
+    }));
+    setActiveExpertEmail(email);
+    setNewExp({ name: "", institution: "", email: "", collectionMethod: newExp.collectionMethod, notes: "" });
+  };
+
+  const removeManualExpert = (email) => {
+    setExperts(prev => prev.filter(x => x.email !== email));
+    setManualJudgments(prev => {
+      const next = { ...prev };
+      delete next[email];
+      return next;
+    });
+  };
+
+  const setPairValue = (levelId, i, j, val) => {
+    updateActiveEntry(base => {
+      const lv = levels.find(l => l.levelId === levelId);
+      const n = lv ? lv.items.length : 0;
+      const prevMat = base.matrices[levelId] || makeIdentityMatrix(n);
+      const nextMat = prevMat.map(r => [...r]);
+      nextMat[i][j] = val;
+      nextMat[j][i] = 1 / val;
+      return { ...base, matrices: { ...base.matrices, [levelId]: nextMat } };
+    });
+  };
+
+  const handleImportCsv = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeExpertEmail) return;
+    try {
+      const text = await file.text();
+      const parsed = parseExcelCsvImport(draftCase, text);
+      updateActiveEntry(base => ({
+        ...base,
+        collectionMethod: "excel_import",
+        ismMap: parsed.isIsm ? { ...base.ismMap, ...parsed.ismMap } : base.ismMap,
+        matrices: parsed.isIsm ? base.matrices : { ...base.matrices, ...parsed.matrices },
+      }));
+      setImportMsg(isId ? `Berhasil impor ${parsed.matchedRows} baris dari ${file.name}.` : `Imported ${parsed.matchedRows} row(s) from ${file.name}.`);
+      setErr("");
+    } catch (ex) {
+      setErr(ex.message || String(ex));
+    }
+    e.target.value = "";
+  };
+
+  const getMatrixFor = (entry, lv) => {
+    if (!lv || lv.isIsm) return null;
+    const m = entry?.matrices?.[lv.levelId];
+    if (m && m.length === lv.items.length) return m;
+    return makeIdentityMatrix(lv.items.length);
+  };
+
+  const crOfMatrix = (mat) => {
+    if (!mat || mat.length < 3 || !window.ahpCRfromMatrix) return 0;
+    const res = window.ahpCRfromMatrix(mat);
+    return res?.CR ?? res?.cr ?? 0;
+  };
+
+  // Compute live score (Active Expert OR AIJ Group Aggregation across all manual experts)
+  const liveSummary = useMemo(() => {
+    if (isIsm || levels.length === 0 || experts.length === 0) return null;
+    const targetEmails = (scoreScope === "group" && experts.length > 1) ? experts.map(e => e.email) : (activeExpertEmail ? [activeExpertEmail] : []);
+    if (!targetEmails.length) return null;
+
+    const getAggMatrix = (lv) => {
+      const mats = targetEmails.map(em => getMatrixFor(manualJudgments[em], lv)).filter(Boolean);
+      if (!mats.length) return makeIdentityMatrix(lv.items.length);
+      if (mats.length === 1) return mats[0];
+      return window.aggregateAIJ ? window.aggregateAIJ(mats) : mats[0];
+    };
+
+    const critLevel = levels.find(l => l.levelId === "crit");
+    let critWeights = [];
+    let critCR = 0;
+    if (critLevel) {
+      const cMat = getAggMatrix(critLevel);
+      critWeights = window.ahpPriorities ? window.ahpPriorities(cMat) : critLevel.items.map(() => 1 / critLevel.items.length);
+      critCR = crOfMatrix(cMat);
+    }
+
+    const activeLv = levels[activeLevelIdx];
+    const activeMat = activeLv && !activeLv.isIsm ? getAggMatrix(activeLv) : null;
+    const activeCR = activeMat ? crOfMatrix(activeMat) : 0;
+
+    // Global alternative ranking: sum_c (w_c * w_alt_given_c)
+    const altLevels = levels.filter(l => l.levelId.startsWith("alt-"));
+    let altScores = [];
+    if (critLevel && altLevels.length > 0 && (draftCase.alternatives || []).length >= 2) {
+      const alts = draftCase.alternatives;
+      const totals = alts.map(() => 0);
+      critLevel.items.forEach((cItem, cIdx) => {
+        const aLv = altLevels.find(l => l.levelId === `alt-${cItem.id}`);
+        const wc = critWeights[cIdx] ?? (1 / critLevel.items.length);
+        if (aLv) {
+          const aMat = getAggMatrix(aLv);
+          const wa = window.ahpPriorities ? window.ahpPriorities(aMat) : alts.map(() => 1 / alts.length);
+          wa.forEach((v, aIdx) => { totals[aIdx] = (totals[aIdx] || 0) + wc * v; });
+        } else {
+          alts.forEach((_, aIdx) => { totals[aIdx] = (totals[aIdx] || 0) + wc * (1 / alts.length); });
+        }
+      });
+      const sum = totals.reduce((a, b) => a + b, 0) || 1;
+      altScores = alts.map((a, idx) => ({ id: a.id, name: a.name, score: totals[idx] / sum })).sort((x, y) => y.score - x.score);
+    }
+
+    const critRanked = critLevel
+      ? critLevel.items.map((c, i) => ({ id: c.id, name: c.name, weight: critWeights[i] || 0 })).sort((a, b) => b.weight - a.weight)
+      : [];
+
+    return { critRanked, critCR, activeCR, altScores, expertCount: targetEmails.length };
+  }, [isIsm, levels, experts, manualJudgments, activeExpertEmail, activeLevelIdx, scoreScope, draftCase]);
+
+  const pairsOf = (lv) => {
+    const out = [];
+    for (let i = 0; i < lv.items.length; i++) {
+      for (let j = i + 1; j < lv.items.length; j++) out.push([i, j]);
+    }
+    return out;
+  };
+
+  return (
+    <div className="space-y-5" data-testid="wizard-direct-entry">
+      {/* Add Manual Expert Form */}
+      <div className="p-4 rounded-xl border border-ink-200/80 dark:border-white/[0.08] bg-[#FBFBFC] dark:bg-white/[0.02] space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[12.5px] font-semibold uppercase tracking-wider text-ink-600 dark:text-ink-300">
+            {isId ? "1. Tambah Pakar yang Dinilai" : "1. Add Expert Being Entered"}
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-600 dark:text-ink-300 cursor-pointer">
+            <input type="checkbox" className="accent-brand-600" checked={weighting} onChange={e => setWeighting(e.target.checked)} />
+            {isId ? "Atur bobot pakar" : "Custom expert weights"}
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <input
+            value={newExp.name}
+            onChange={e => setNewExp({ ...newExp, name: e.target.value })}
+            placeholder={isId ? "Nama Pakar (wajib)*" : "Expert Name (required)*"}
+            data-testid="direct-expert-name"
+            className="h-9 px-3 rounded-lg border border-ink-200 dark:border-white/10 bg-white dark:bg-[#141822] text-[13px]"
+          />
+          <input
+            value={newExp.institution}
+            onChange={e => setNewExp({ ...newExp, institution: e.target.value })}
+            placeholder={isId ? "Institusi / Peran" : "Institution / Role"}
+            data-testid="direct-expert-institution"
+            className="h-9 px-3 rounded-lg border border-ink-200 dark:border-white/10 bg-white dark:bg-[#141822] text-[13px]"
+          />
+          <select
+            value={newExp.collectionMethod}
+            onChange={e => setNewExp({ ...newExp, collectionMethod: e.target.value })}
+            className="h-9 px-3 rounded-lg border border-ink-200 dark:border-white/10 bg-white dark:bg-[#141822] text-[13px]"
+          >
+            <option value="interview">{isId ? "Wawancara" : "Interview"}</option>
+            <option value="paper_form">{isId ? "Kuesioner Cetak" : "Paper Form"}</option>
+            <option value="fgd">{isId ? "FGD / Diskusi" : "FGD / Panel"}</option>
+            <option value="excel_import">{isId ? "Impor Excel/CSV" : "Excel / CSV"}</option>
+          </select>
+          <Button icon="plus" onClick={addManualExpert} data-testid="btn-add-direct-expert">
+            {isId ? "Tambah & Isi Skor" : "Add & Enter Scores"}
+          </Button>
+        </div>
+        {err && <div className="text-[12px] text-rose-600 dark:text-rose-400 font-medium">{err}</div>}
+      </div>
+
+      {experts.length === 0 ? (
+        <div className="py-10 px-6 rounded-xl border border-dashed border-ink-300 dark:border-white/15 text-center">
+          <p className="text-[13.5px] font-medium text-ink-700 dark:text-ink-200">
+            {isId ? "Tambahkan minimal 1 pakar di atas untuk mulai mengisi penilaian dan melihat skor langsung." : "Add at least 1 expert above to start entering judgments and seeing live scores."}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-5 items-start">
+          {/* Left: Expert selector + Pairwise/SSIM entry */}
+          <div className="space-y-4 min-w-0">
+            {/* Expert selector pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              {experts.map(exp => {
+                const isSel = exp.email === activeExpertEmail;
+                return (
+                  <div
+                    key={exp.email}
+                    className={classNames(
+                      "inline-flex items-center gap-2 pl-2.5 pr-1.5 h-9 rounded-lg border text-[12.5px] font-medium transition-[background-color,border-color] duration-150",
+                      isSel
+                        ? "bg-brand-600 text-white border-brand-600"
+                        : "bg-white dark:bg-[#141822] text-ink-700 dark:text-ink-200 border-ink-200 dark:border-white/10 hover:border-ink-300"
+                    )}
+                  >
+                    <button type="button" onClick={() => setActiveExpertEmail(exp.email)} className="flex items-center gap-1.5">
+                      <span>{exp.name}</span>
+                      {weighting && <span className="font-mono-num text-[11px] opacity-80">({(exp.weight || 1).toFixed(1)}x)</span>}
+                    </button>
+                    <button type="button" onClick={() => removeManualExpert(exp.email)} className="w-5 h-5 grid place-items-center rounded hover:bg-black/15" title={isId ? "Hapus pakar" : "Remove expert"}>
+                      <Icon name="close" className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Quick Tools (Printable / Excel Template / Import CSV) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#FBFBFC] dark:bg-white/[0.02] border border-ink-200/70 dark:border-white/[0.07]">
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => exportPrintableQuestionnaire(draftCase, lang)} className="h-7 px-2.5 rounded-md bg-white dark:bg-[#161A24] border border-ink-200 dark:border-white/10 text-[11.5px] font-medium hover:border-brand-400">
+                  {isId ? "Cetak Kuesioner" : "Printable Form"}
+                </button>
+                <button type="button" onClick={() => downloadExcelTemplate(draftCase, lang)} className="h-7 px-2.5 rounded-md bg-white dark:bg-[#161A24] border border-ink-200 dark:border-white/10 text-[11.5px] font-medium hover:border-brand-400">
+                  {isId ? "Template CSV" : "CSV Template"}
+                </button>
+                <label className="h-7 px-2.5 rounded-md bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 text-[11.5px] font-semibold inline-flex items-center cursor-pointer hover:bg-brand-100">
+                  {isId ? "Impor CSV/Excel" : "Import CSV/Excel"}
+                  <input type="file" accept=".csv,.tsv,.txt" onChange={handleImportCsv} className="hidden" />
+                </label>
+              </div>
+              {weighting && activeExpertEmail && (
+                <div className="flex items-center gap-2 text-[11.5px] text-ink-600 dark:text-ink-300">
+                  <span>{isId ? "Bobot:" : "Weight:"}</span>
+                  <input type="range" min="0.5" max="2" step="0.1" value={experts.find(e => e.email === activeExpertEmail)?.weight || 1}
+                    onChange={e => setExperts(prev => prev.map(x => x.email === activeExpertEmail ? { ...x, weight: +e.target.value } : x))} className="w-24" />
+                  <span className="font-mono-num">{(experts.find(e => e.email === activeExpertEmail)?.weight || 1).toFixed(1)}x</span>
+                </div>
+              )}
+            </div>
+            {importMsg && <div className="text-[12px] text-emerald-700 dark:text-emerald-300 font-medium">{importMsg}</div>}
+
+            {/* Level tabs */}
+            <div className="flex flex-wrap gap-1.5">
+              {levels.map((lv, idx) => {
+                const mat = activeEntry ? getMatrixFor(activeEntry, lv) : null;
+                const cr = (!lv.isIsm && mat) ? crOfMatrix(mat) : null;
+                const isAct = idx === activeLevelIdx;
+                return (
+                  <button
+                    key={lv.levelId}
+                    type="button"
+                    onClick={() => setActiveLevelIdx(idx)}
+                    className={classNames(
+                      "px-3 h-8 rounded-lg text-[12px] font-medium border inline-flex items-center gap-2 transition-[background-color,border-color] duration-150",
+                      isAct
+                        ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900 dark:border-white"
+                        : "bg-white dark:bg-[#141822] text-ink-700 dark:text-ink-300 border-ink-200 dark:border-white/10 hover:border-ink-300"
+                    )}
+                  >
+                    <span>{lv.label}</span>
+                    {cr !== null && (
+                      <span className={classNames(
+                        "font-mono-num text-[10.5px] px-1.5 py-0.5 rounded",
+                        cr <= 0.10 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-amber-500/20 text-amber-600 dark:text-amber-300"
+                      )}>CR {cr.toFixed(2)}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pairwise / SSIM inputs */}
+            {activeLevel && activeEntry && (
+              <div className="space-y-2.5">
+                {pairsOf(activeLevel).map(([i, j]) => {
+                  const a = activeLevel.items[i].name;
+                  const b = activeLevel.items[j].name;
+                  if (activeLevel.isIsm) {
+                    const key = `${i}-${j}`;
+                    const cur = activeEntry.ismMap[key] || "O";
+                    return (
+                      <div key={key} className="p-3 rounded-xl border border-ink-200/80 dark:border-white/[0.08] bg-white dark:bg-[#141822] flex items-center justify-between gap-3">
+                        <span className="font-medium text-[13px] text-ink-900 dark:text-ink-100 flex-1">{a}</span>
+                        <div className="flex gap-1">
+                          {["V", "A", "X", "O"].map(sym => (
+                            <button key={sym} type="button" onClick={() => updateActiveEntry(base => ({ ...base, ismMap: { ...base.ismMap, [key]: sym } }))}
+                              className={classNames("w-8 h-8 rounded-md font-mono-num text-[12px] font-bold border active:scale-95 transition-[transform,background-color] duration-150", cur === sym ? "bg-brand-600 text-white border-brand-600" : "bg-white dark:bg-[#181C28] border-ink-200 dark:border-white/10 text-ink-600 dark:text-ink-300")}>{sym}</button>
+                          ))}
+                        </div>
+                        <span className="font-medium text-[13px] text-ink-900 dark:text-ink-100 flex-1 text-right">{b}</span>
+                      </div>
+                    );
+                  }
+                  const mat = getMatrixFor(activeEntry, activeLevel);
+                  const val = mat?.[i]?.[j] || 1;
+                  const side = val > 1.01 ? "A" : val < 0.99 ? "B" : "EQUAL";
+                  const intensity = side === "A" ? Math.min(9, Math.max(1, Math.round(val))) : side === "B" ? Math.min(9, Math.max(1, Math.round(1 / val))) : 1;
+                  return (
+                    <div key={`${i}-${j}`} className="p-3.5 rounded-xl border border-ink-200/80 dark:border-white/[0.08] bg-white dark:bg-[#141822] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, Math.max(2, intensity))}
+                          className={classNames("px-2.5 py-1 rounded-md font-semibold text-left transition-[background-color,color] duration-150", side === "A" ? "bg-brand-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200 hover:bg-ink-200/70")}>{a}</button>
+                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1)}
+                          className={classNames("px-2 py-0.5 rounded text-[11px] font-medium", side === "EQUAL" ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900" : "text-ink-400 hover:text-ink-700")}>{isId ? "Sama (1)" : "Equal (1)"}</button>
+                        <button type="button" onClick={() => setPairValue(activeLevel.levelId, i, j, 1 / Math.max(2, intensity))}
+                          className={classNames("px-2.5 py-1 rounded-md font-semibold text-right transition-[background-color,color] duration-150", side === "B" ? "bg-emerald-600 text-white" : "bg-ink-100 dark:bg-white/[0.07] text-ink-700 dark:text-ink-200 hover:bg-ink-200/70")}>{b}</button>
+                      </div>
+                      <div className="flex items-center justify-center gap-1 flex-wrap">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                          <button key={num} type="button"
+                            data-testid={`direct-scale-${i}-${j}-${num}`}
+                            onClick={() => {
+                              if (num === 1) setPairValue(activeLevel.levelId, i, j, 1);
+                              else if (side === "B") setPairValue(activeLevel.levelId, i, j, 1 / num);
+                              else setPairValue(activeLevel.levelId, i, j, num);
+                            }}
+                            className={classNames(
+                              "w-7 h-7 rounded-md font-mono-num text-[11.5px] font-semibold border active:scale-95 transition-[transform,background-color] duration-150",
+                              intensity === num ? "bg-ink-900 dark:bg-white text-white dark:text-ink-900 border-ink-900 dark:border-white" : "bg-white dark:bg-[#181C28] border-ink-200 dark:border-white/10 text-ink-600 dark:text-ink-300 hover:border-ink-400"
+                            )}>{num}</button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Live Update Score & CR Panel */}
+          <div className="sticky top-20 space-y-4" data-testid="live-score-panel">
+            <Card className="p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <h3 className="text-[12.5px] font-semibold uppercase tracking-wider text-ink-700 dark:text-ink-200">{isId ? "Live Update Skor" : "Live Score Preview"}</h3>
+                </div>
+                {experts.length > 1 && !isIsm && (
+                  <div className="inline-flex p-0.5 rounded-md bg-ink-100 dark:bg-white/[0.07] text-[10.5px] font-medium">
+                    <button type="button" onClick={() => setScoreScope("expert")} className={classNames("px-2 py-0.5 rounded", scoreScope === "expert" ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white" : "text-ink-500")}>{isId ? "Pakar" : "Expert"}</button>
+                    <button type="button" onClick={() => setScoreScope("group")} className={classNames("px-2 py-0.5 rounded", scoreScope === "group" ? "bg-white dark:bg-[#1C2130] text-ink-900 dark:text-white" : "text-ink-500")}>{isId ? "Grup" : "Group"}</button>
+                  </div>
+                )}
+              </div>
+
+              {isIsm ? (
+                <div className="text-[12.5px] text-ink-600 dark:text-ink-300 space-y-2">
+                  <p>{isId ? "Relasi SSIM terisi:" : "SSIM relations entered:"} <b className="font-mono-num">{Object.keys(activeEntry?.ismMap || {}).length}</b></p>
+                  <p className="text-[11.5px] text-ink-400">{isId ? "Diagram level hierarki ISM & kuadran MICMAC akan dihitung penuh saat publikasi." : "Full ISM hierarchy levels & MICMAC quadrants will compute on publish."}</p>
+                </div>
+              ) : liveSummary && (
+                <>
+                  {/* Live CR Meter */}
+                  <div className="p-3 rounded-lg bg-[#FBFBFC] dark:bg-white/[0.03] border border-ink-200/70 dark:border-white/[0.07]">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11.5px] font-medium text-ink-500">{isId ? "Consistency Ratio (CR)" : "Consistency Ratio (CR)"}</span>
+                      <span className={classNames("font-mono-num text-[18px] font-semibold", liveSummary.activeCR <= 0.10 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")} data-testid="live-cr-value">
+                        {liveSummary.activeCR.toFixed(3)}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 rounded-full bg-ink-200 dark:bg-white/10 overflow-hidden">
+                      <div className={classNames("h-full rounded-full transition-[width,background-color] duration-200", liveSummary.activeCR <= 0.10 ? "bg-emerald-500" : "bg-amber-500")} style={{ width: `${Math.min(100, Math.max(4, (liveSummary.activeCR / 0.2) * 100))}%` }} />
+                    </div>
+                    <div className="mt-1.5 text-[11px] text-ink-500 flex justify-between">
+                      <span>{liveSummary.activeCR <= 0.10 ? (isId ? "Konsisten (≤ 0.10)" : "Consistent (≤ 0.10)") : (isId ? "Perlu ditinjau (> 0.10)" : "Needs review (> 0.10)")}</span>
+                      <span className="font-mono-num">0.10 max</span>
+                    </div>
+                  </div>
+
+                  {/* Live Criteria Weights */}
+                  {liveSummary.critRanked.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">{isId ? "Bobot Kriteria" : "Criteria Weights"}</div>
+                      {liveSummary.critRanked.map(item => (
+                        <div key={item.id} className="space-y-1">
+                          <div className="flex justify-between text-[12px]">
+                            <span className="text-ink-800 dark:text-ink-100 font-medium truncate pr-2">{item.name}</span>
+                            <span className="font-mono-num font-semibold text-ink-900 dark:text-white shrink-0">{(item.weight * 100).toFixed(1)}%</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-ink-100 dark:bg-white/[0.07] overflow-hidden">
+                            <div className="h-full rounded-full bg-brand-600 dark:bg-brand-400 transition-[width] duration-200" style={{ width: `${(item.weight * 100).toFixed(1)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Live Alternative Ranking */}
+                  {liveSummary.altScores.length > 0 && (
+                    <div className="space-y-2 pt-3 border-t border-ink-200/70 dark:border-white/[0.07]" data-testid="live-alt-ranking">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">{isId ? "Peringkat Alternatif (Live)" : "Live Alternative Ranking"}</div>
+                      {liveSummary.altScores.map((alt, idx) => (
+                        <div key={alt.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-[12px]">
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span className={classNames("font-mono-num text-[10.5px] w-5 h-5 rounded grid place-items-center font-bold shrink-0", idx === 0 ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300" : "bg-ink-100 dark:bg-white/[0.07] text-ink-500")}>#{idx + 1}</span>
+                              <span className="text-ink-800 dark:text-ink-100 font-medium truncate">{alt.name}</span>
+                            </span>
+                            <span className="font-mono-num font-semibold text-ink-900 dark:text-white shrink-0">{(alt.score * 100).toFixed(1)}%</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-ink-100 dark:bg-white/[0.07] overflow-hidden">
+                            <div className={classNames("h-full rounded-full transition-[width] duration-200", idx === 0 ? "bg-emerald-500" : "bg-sky-500/80")} style={{ width: `${(alt.score * 100).toFixed(1)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 Object.assign(window, {
   buildCaseLevels,
   downloadExcelTemplate,
   parseExcelCsvImport,
   exportPrintableQuestionnaire,
   FacilitatorEntryModal,
+  WizardDirectEntry,
 });
