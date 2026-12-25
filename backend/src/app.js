@@ -22,6 +22,8 @@ const { publicLimiter, authenticatedLimiter } = require('./middleware/rateLimite
 
 const app = express();
 app.disable('x-powered-by');
+// Required behind Vercel / reverse proxies so express-rate-limit reads client IP safely
+app.set('trust proxy', 1);
 
 // Zero-dependency hardening headers (no helmet dependency). A full
 // Content-Security-Policy is intentionally NOT set here: the frontend still
@@ -85,6 +87,25 @@ if (process.env.DOCS_ENABLED !== 'false') {
     res.send(swaggerSpec);
   });
 }
+
+// Root & health endpoints (directly on app so Vercel serverless serves them cleanly)
+app.get('/', (req, res) => {
+  res.json({
+    success: true,
+    service: 'Think Decision API',
+    version: '1.0.0',
+    health: '/health',
+    docs: '/api/docs',
+  });
+});
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+  });
+});
 
 // Routes (login/register rate limiting is applied inside routes/auth.js)
 app.use('/api/v1/auth', authRoutes);
