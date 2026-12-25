@@ -126,6 +126,7 @@ test.describe('Web Version (DecideAI.html)', () => {
     await page.goto('/DecideAI.html');
 
     await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await expect(page.getByTestId('btn-google-login')).toBeVisible();
     await page.locator('input[name="email"]').fill('creator@example.com');
     await page.locator('input[name="password"]').fill('password123');
     await page.getByRole('button', { name: /Sign in/i }).last().click();

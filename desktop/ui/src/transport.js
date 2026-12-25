@@ -27,10 +27,16 @@ function setServerUrl(url) {
   localStorage.setItem(SERVER_KEY, String(url || '').trim().replace(/\/$/, ''));
 }
 
+let onlineBearerToken = null;
+
 async function httpRequest(method, endpoint, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (onlineBearerToken) {
+    headers['Authorization'] = `Bearer ${onlineBearerToken}`;
+  }
   const res = await fetch(`${getServerUrl()}${endpoint}`, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     credentials: 'include',
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -75,8 +81,22 @@ const authService = {
     return httpRequest('POST', '/auth/register', data);
   },
   async logout() {
+    onlineBearerToken = null;
     if (getMode() === 'local') return ok(null);
     return httpRequest('POST', '/auth/logout', {});
+  },
+  async loginWithGoogle(role = 'creator') {
+    if (isTauri()) {
+      const outcome = await invoke('cmd_google_sign_in', {
+        serverUrl: getServerUrl(),
+        role,
+      });
+      if (outcome?.token) onlineBearerToken = outcome.token;
+      setMode('online');
+      return ok({ user: outcome?.user || outcome });
+    }
+    window.location.href = `${getServerUrl()}/auth/google?role=${encodeURIComponent(role)}`;
+    return ok(null);
   },
 };
 

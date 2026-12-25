@@ -1,7 +1,10 @@
+mod google_auth;
 mod lan_server;
 mod sync;
 
 use std::sync::{Arc, Mutex};
+
+use google_auth::{sign_in_with_google, GoogleAuthOutcome};
 
 use lan_server::{start_lan_server, LanSessionInfo, RunningLanSession};
 use serde_json::Value;
@@ -254,6 +257,14 @@ async fn cmd_sync_case_online(
     sync_case_online(state.store.clone(), case_id, server_url, auth_token).await
 }
 
+#[tauri::command]
+async fn cmd_google_sign_in(
+    server_url: String,
+    role: Option<String>,
+) -> Result<GoogleAuthOutcome, String> {
+    sign_in_with_google(server_url, role.unwrap_or_else(|| "creator".into())).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -295,6 +306,7 @@ pub fn run() {
             cmd_start_lan_session,
             cmd_stop_lan_session,
             cmd_sync_case_online,
+            cmd_google_sign_in,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Think Decision desktop application");

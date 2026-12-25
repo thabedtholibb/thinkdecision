@@ -215,9 +215,80 @@ function AuthShell({ accent = 'brand', children, side }) {
   );
 }
 
+function GoogleSignInButton({ role = "creator", onSuccess, onError }) {
+  const { t } = useLanguage();
+  const [busy, setBusy] = useState(false);
+  const handleGoogle = async () => {
+    setBusy(true);
+    try {
+      const res = await window.authService.loginWithGoogle(role);
+      const user = res?.data?.user || res?.data;
+      if (user && onSuccess) onSuccess(user);
+    } catch (err) {
+      if (onError) onError(err?.message || "Google sign-in failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-4">
+      <div className="relative my-4 flex items-center justify-center">
+        <div className="border-t border-ink-200 dark:border-ink-800 w-full"/>
+        <span className="px-3 text-[11.5px] uppercase tracking-wider text-ink-400 bg-white dark:bg-ink-950">{t("auth.orContinueWith")}</span>
+        <div className="border-t border-ink-200 dark:border-ink-800 w-full"/>
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={handleGoogle}
+        data-testid="btn-google-login"
+        className="w-full h-11 px-4 rounded-xl border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 hover:bg-ink-50 dark:hover:bg-ink-800 text-ink-800 dark:text-ink-100 text-[13.5px] font-semibold flex items-center justify-center gap-2.5 transition disabled:opacity-50"
+      >
+        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        <span>{busy ? t("loading.signingIn") : t("auth.continueWithGoogle")}</span>
+      </button>
+    </div>
+  );
+}
+
+function OfflineWorkspaceBox({ role = "creator", onEnter, onSwitchOnline }) {
+  const { t } = useLanguage();
+  return (
+    <div className="p-5 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/20 space-y-4" data-testid="offline-login-box">
+      <div>
+        <div className="text-[14px] font-semibold text-emerald-900 dark:text-emerald-200">{t("auth.offlineModeTitle")}</div>
+        <p className="text-[12.5px] text-emerald-800/80 dark:text-emerald-300/80 mt-1 leading-relaxed">{t("auth.offlineModeDesc")}</p>
+      </div>
+      <Button full size="lg" iconRight="arrowR" onClick={onEnter} data-testid="btn-enter-local-workspace">
+        {role === "expert" ? t("auth.enterLocalExpert") : t("auth.enterLocalCreator")}
+      </Button>
+      <button
+        type="button"
+        onClick={onSwitchOnline}
+        data-testid="btn-switch-online-login"
+        className="w-full py-2 text-[12px] font-semibold text-brand-700 dark:text-brand-300 hover:underline"
+      >
+        {t("auth.switchToOnline")}
+      </button>
+    </div>
+  );
+}
 function LoginCreator({ go }) {
   const { login } = useAuth();
   const { t } = useLanguage();
+  const [isLocalMode, setIsLocalMode] = useState(() => Boolean(window.desktopService?.isTauri?.() && window.desktopService?.getMode?.() === "local"));
+  const [googleErr, setGoogleErr] = useState("");
+  const enterLocalCreator = async () => {
+    const res = await window.authService.loginCreator("local@thinkdecision.app", "");
+    const user = res?.data || {};
+    login({ role: "creator", ...user });
+    go({ screen: "creator-dashboard", role: "creator" });
+  };
 
   const form = useFormValidation(
     { email: '', password: '', remember: false },
@@ -267,6 +338,14 @@ function LoginCreator({ go }) {
         <Badge tone="brand" icon="user">{t('loginCreator.badge')}</Badge>
         <h1 className="font-serif text-[34px] mt-3 mb-1 text-ink-900 dark:text-ink-50">{t('loginCreator.title')}</h1>
         <p className="text-[13.5px] text-ink-500 mb-6">{t('loginCreator.subtitle')}</p>
+        {isLocalMode ? (
+          <OfflineWorkspaceBox
+            role="creator"
+            onEnter={enterLocalCreator}
+            onSwitchOnline={() => { window.desktopService?.setMode?.("online"); setIsLocalMode(false); }}
+          />
+        ) : (
+          <>
         <form onSubmit={form.handleSubmit} className="space-y-3.5">
           <FormField
             name="email"
@@ -308,6 +387,16 @@ function LoginCreator({ go }) {
           )}
           <Button type="submit" full size="lg" iconRight="arrowR" disabled={form.isSubmitting}>{form.isSubmitting ? t('loading.signingIn') : t('landing.loginCreator')}</Button>
         </form>
+            {googleErr && (
+              <div className="mt-3 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 text-[12.5px] text-rose-700 dark:text-rose-300">{googleErr}</div>
+            )}
+            <GoogleSignInButton
+              role="creator"
+              onSuccess={(u) => { login({ role: u.role || "creator", ...u }); go({ screen: u.role === "expert" ? "expert-dashboard" : "creator-dashboard", role: u.role || "creator" }); }}
+              onError={(msg) => setGoogleErr(msg)}
+            />
+          </>
+        )}
         <div className="text-center text-[12.5px] text-ink-500 mt-6">
           {t('loginCreator.noAccount')} <a className="text-brand-600 font-medium hover:underline" href="#" onClick={e=>{e.preventDefault();go({screen:'register'});}}>{t('loginCreator.registerHere')}</a>
         </div>
@@ -323,6 +412,14 @@ function LoginCreator({ go }) {
 function LoginExpert({ go }) {
   const { login } = useAuth();
   const { t } = useLanguage();
+  const [isLocalMode, setIsLocalMode] = useState(() => Boolean(window.desktopService?.isTauri?.() && window.desktopService?.getMode?.() === "local"));
+  const [googleErr, setGoogleErr] = useState("");
+  const enterLocalExpert = async () => {
+    const res = await window.authService.loginExpert("local@thinkdecision.app", "");
+    const user = res?.data || {};
+    login({ role: "expert", ...user });
+    go({ screen: "expert-dashboard", role: "expert" });
+  };
 
   const form = useFormValidation(
     { email: '', password: '', remember: false },
@@ -366,6 +463,14 @@ function LoginExpert({ go }) {
         <Badge tone="green" icon="users">{t('loginExpert.badge')}</Badge>
         <h1 className="font-serif text-[34px] mt-3 mb-1 text-ink-900 dark:text-ink-50">{t('loginExpert.title')}</h1>
         <p className="text-[13.5px] text-ink-500 mb-6">{t('loginExpert.subtitle')}</p>
+        {isLocalMode ? (
+          <OfflineWorkspaceBox
+            role="expert"
+            onEnter={enterLocalExpert}
+            onSwitchOnline={() => { window.desktopService?.setMode?.("online"); setIsLocalMode(false); }}
+          />
+        ) : (
+          <>
         <form onSubmit={form.handleSubmit} className="space-y-3.5">
           <FormField
             name="email"
@@ -401,6 +506,16 @@ function LoginExpert({ go }) {
           )}
           <Button type="submit" variant="success" full size="lg" iconRight="arrowR" disabled={form.isSubmitting}>{form.isSubmitting ? t('loading.signingIn') : t('landing.loginExpert')}</Button>
         </form>
+            {googleErr && (
+              <div className="mt-3 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 text-[12.5px] text-rose-700 dark:text-rose-300">{googleErr}</div>
+            )}
+            <GoogleSignInButton
+              role="expert"
+              onSuccess={(u) => { login({ role: u.role || "expert", ...u }); go({ screen: u.role === "creator" ? "creator-dashboard" : "expert-dashboard", role: u.role || "expert" }); }}
+              onError={(msg) => setGoogleErr(msg)}
+            />
+          </>
+        )}
         <div className="text-center text-[12.5px] text-ink-500 mt-6">
           {t('loginExpert.areYouCreator')} <a className="text-brand-600 font-medium hover:underline" href="#" onClick={e=>{e.preventDefault();go({screen:'login-creator'});}}>{t('loginExpert.creatorLogin')}</a>
         </div>

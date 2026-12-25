@@ -215,7 +215,47 @@ const getMe = async (userId) => {
   return user && { ...user, default_method: user.default_method && methods.normalizeCode(user.default_method) };
 };
 
+// Login or auto-register a verified Google (Gmail) account.
+// Existing users keep their assigned role (e.g. invited experts stay experts).
+// Uninvited Gmail accounts cannot sign in as an expert unless invited first.
+const loginOrCreateGoogleUser = async ({ email, name, roleHint = 'creator' }) => {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (!normalizedEmail) throw new InvalidCredentialsError("Missing Google email");
+
+  const { data: existing } = await supabase
+    .from('users')
+    .select('id, email, name, institution, role, default_method')
+    .ilike('email', normalizedEmail)
+    .maybeSingle();
+
+  let user = existing;
+  if (!user) {
+    if (roleHint === 'expert') {
+      throw new InvalidCredentialsError('No expert invitation found for this Gmail address');
+    }
+    const randomHash = await hashPassword(crypto.randomBytes(32).toString("hex"));
+    const { data: created, error } = await supabase
+      .from('users')
+      .insert({
+        email: normalizedEmail,
+        password_hash: randomHash,
+        name: name || normalizedEmail.split('@')[0],
+        institution: 'Google Account',
+        role: 'creator',
+        default_method: 'AHP',
+      })
+      .select('id, email, name, institution, role, default_method')
+      .single();
+    if (error) throw error;
+    user = created;
+  }
+
+  const accessToken = generateAccessToken(user);
+  const refreshToken = generateRefreshToken(user);
+  return { user, accessToken, refreshToken };
+};
 module.exports = {
+  loginOrCreateGoogleUser,
   registerCreator,
   loginCreator,
   loginExpert,

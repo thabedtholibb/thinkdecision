@@ -138,11 +138,17 @@ test.describe('Desktop Version (Vite + Tauri IPC Mock)', () => {
     await injectTauriMock(page);
     await page.goto('/');
 
-    // Enter Creator flow in Local SQLite mode (no real server needed)
+    // Enter Creator flow in Local SQLite mode via one-click Offline Workspace button (no fake email/password form)
     await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
-    await page.locator('input[name="email"]').fill('local@thinkdecision.app');
-    await page.locator('input[name="password"]').fill('123456');
-    await page.getByRole('button', { name: /Sign in/i }).last().click();
+    await expect(page.getByTestId('offline-login-box')).toBeVisible();
+    // Verify switching to Online reveals Email/Password + Google Sign-In, then enter local workspace
+    await page.getByTestId('btn-switch-online-login').click();
+    await expect(page.getByTestId('btn-google-login')).toBeVisible();
+    await page.evaluate(() => window.desktopService.setMode('local'));
+    await page.getByRole('link', { name: /Back to home/i }).click();
+    await expect(page.getByRole('button', { name: /Sign in as Expert/i })).toBeVisible();
+    await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await page.getByTestId('btn-enter-local-workspace').click();
 
     // Dashboard renders local SQLite case & intact Sidebar
     await expect(page.getByText('Supplier Selection AHP')).toBeVisible();
@@ -181,11 +187,9 @@ test.describe('Desktop Version (Vite + Tauri IPC Mock)', () => {
     await injectTauriMock(page);
     await page.goto('/');
 
-    // Enter Creator dashboard in local SQLite mode
+    // Enter Creator dashboard in local SQLite mode via one-click Offline Workspace button
     await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
-    await page.locator('input[name="email"]').fill('local@thinkdecision.app');
-    await page.locator('input[name="password"]').fill('123456');
-    await page.getByRole('button', { name: /Sign in/i }).last().click();
+    await page.getByTestId('btn-enter-local-workspace').click();
 
     // Open CaseDetail via the Invite / Manage Experts button on the case card
     await page.getByRole('button', { name: /^Invite$/i }).first().click();

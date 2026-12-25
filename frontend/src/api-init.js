@@ -188,6 +188,15 @@ const authService = {
   async getMe() {
     return apiClient.get('/users/me', { quiet401: true });
   },
+
+  // Redirects browser to backend Google OAuth 2.0 (Gmail) flow.
+  async loginWithGoogle(role = 'creator') {
+    const cfg = await apiClient.get('/auth/google/config');
+    if (!cfg?.data?.configured) {
+      throw new Error('Google Sign-In is not configured on this server yet (set GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in backend/.env).');
+    }
+    window.location.href = `${BASE_URL}/auth/google?role=${encodeURIComponent(role)}`;
+  },
 };
 
 // Cases Service

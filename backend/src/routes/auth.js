@@ -327,4 +327,124 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   });
 }));
 
+// ============================================================
+// GOOGLE OAUTH 2.0 (GMAIL SIGN-IN) — Web & Desktop Loopback
+// ============================================================
+const isValidDesktopLoopback = (url) => {
+  if (!url) return false;
+  return /^http:\/\/127\.0\.0\.1:\d{2,5}\/callback$/.test(url);
+};
+
+router.get('/google/config', (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    },
+  });
+});
+
+router.get('/google', (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return res.status(503).json({
+      success: false,
+      message: 'Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).',
+    });
+  }
+  const role = req.query.role === 'expert' ? 'expert' : 'creator';
+  const desktopRedirect = isValidDesktopLoopback(req.query.desktop_redirect) ? req.query.desktop_redirect : null;
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${req.protocol}://${req.get("host")}/api/v1/auth/google/callback`;
+  const state = jwt.sign({ role, desktopRedirect }, process.env.JWT_SECRET, { expiresIn: "10m" });
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    prompt: 'select_account',
+    state,
+  });
+  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+router.get('/google/callback', asyncHandler(async (req, res) => {
+  const { code, state, error: oauthErr } = req.query;
+  const frontendUrl = process.env.FRONTEND_URL || (process.env.CORS_ORIGIN ? `${process.env.CORS_ORIGIN.replace(/\/$/, '')}/DecideAI.html` : 'http://localhost:8000/DecideAI.html');
+  if (oauthErr || !code || !state) {
+    return res.redirect(`${frontendUrl}?authError=${encodeURIComponent(oauthErr || "Google sign-in cancelled")}`);
+  }
+
+  let decodedState;
+  try {
+    decodedState = jwt.verify(String(state), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  } catch (_) {
+    return res.redirect(`${frontendUrl}?authError=${encodeURIComponent("Invalid or expired OAuth state")}`);
+  }
+
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${req.protocol}://${req.get("host")}/api/v1/auth/google/callback`;
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code: String(code),
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+    }),
+  });
+  const tokenData = await tokenRes.json();
+  if (!tokenRes.ok || !tokenData.access_token) {
+    return res.redirect(`${frontendUrl}?authError=${encodeURIComponent("Google token exchange failed")}`);
+  }
+
+  const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+  });
+  const profile = await profileRes.json();
+  if (!profileRes.ok || !profile.email || profile.email_verified === false) {
+    return res.redirect(`${frontendUrl}?authError=${encodeURIComponent("Verified Gmail address required")}`);
+  }
+
+  let result;
+  try {
+    result = await authService.loginOrCreateGoogleUser({
+      email: profile.email,
+      name: profile.name,
+      roleHint: decodedState.role,
+    });
+  } catch (err) {
+    const target = decodedState.desktopRedirect || frontendUrl;
+    return res.redirect(`${target}?error=${encodeURIComponent(err.message || "Login failed")}`);
+  }
+
+  const { user, accessToken, refreshToken } = result;
+  if (decodedState.desktopRedirect && isValidDesktopLoopback(decodedState.desktopRedirect)) {
+    const cbParams = new URLSearchParams({
+      token: accessToken,
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    });
+    return res.redirect(`${decodedState.desktopRedirect}?${cbParams.toString()}`);
+  }
+
+  res.cookie('authToken', accessToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 10 * 60 * 1000,
+  });
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  return res.redirect(`${frontendUrl}?googleAuth=ok`);
+}));
+
 module.exports = router;
