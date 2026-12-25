@@ -40,7 +40,7 @@ jobs:
       - name: Build production Web bundle for GitHub Pages
         env:
           VITE_BASE_PATH: /thinkdecision/
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://thinkdecision-api.onrender.com/api/v1' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://thinkdecision-api.vercel.app/api/v1' }}
         run: npm --prefix desktop/ui run build
 
       - name: Include Privacy Policy, Terms of Service, and Banner
