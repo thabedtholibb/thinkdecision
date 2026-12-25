@@ -1,0 +1,36 @@
+# Render Blueprint for Think Decision Backend API
+# Connect this repository on https://dashboard.render.com -> New -> Blueprint
+services:
+  - type: web
+    name: thinkdecision-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: CORS_ORIGIN
+        value: https://thabedtholibb.github.io
+      - key: FRONTEND_URL
+        value: https://thabedtholibb.github.io/thinkdecision/
+      - key: GOOGLE_REDIRECT_URI
+        value: https://thinkdecision-api.onrender.com/api/v1/auth/google/callback
+      - key: DOCS_ENABLED
+        value: "true"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false

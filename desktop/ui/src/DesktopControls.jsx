@@ -121,7 +121,7 @@ export default function DesktopControls() {
     if (open) loadCases();
   }, [open, mode]);
 
-  if (!ds) return null;
+  if (!ds || !ds.isTauri?.()) return null;
 
   const handleSwitchMode = (nextMode) => {
     ds.setMode(nextMode);

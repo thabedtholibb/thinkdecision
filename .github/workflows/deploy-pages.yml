@@ -1,0 +1,59 @@
+name: Deploy Think Decision Web to GitHub Pages
+
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'frontend/**'
+      - 'desktop/ui/**'
+      - 'docs/privacy.html'
+      - 'docs/terms.html'
+      - 'docs/banner.jpg'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install UI dependencies
+        run: npm --prefix desktop/ui ci
+
+      - name: Build production Web bundle for GitHub Pages
+        env:
+          VITE_BASE_PATH: /thinkdecision/
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://thinkdecision-api.onrender.com/api/v1' }}
+        run: npm --prefix desktop/ui run build
+
+      - name: Include Privacy Policy, Terms of Service, and Banner
+        run: |
+          cp docs/privacy.html desktop/ui/dist/privacy.html
+          cp docs/terms.html desktop/ui/dist/terms.html
+          cp docs/banner.jpg desktop/ui/dist/banner.jpg
+          touch desktop/ui/dist/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: desktop/ui/dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
