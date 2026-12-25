@@ -5,7 +5,7 @@ function TutorialPage({ go, theme, onToggleTheme, onSwitchRole, user, role = 'ex
   const [activeMethod, setActiveMethod] = React.useState('AHP');
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
 
-  const methods = ['AHP', 'Fuzzy AHP', 'ANP', 'Fuzzy ANP'];
+  const methods = ['AHP', 'Fuzzy AHP', 'ANP', 'Fuzzy ANP', 'ISM-MICMAC'];
 
   const navItems = role === 'creator'
     ? [
@@ -23,17 +23,10 @@ function TutorialPage({ go, theme, onToggleTheme, onSwitchRole, user, role = 'ex
 
   const handleNav = (id) => {
     if (id === 'tutorial') return; // Already on tutorial page
-    const screenMap = {
-      dashboard: role === 'creator' ? 'creator-dashboard' : 'expert-dashboard',
-      cases: role === 'creator' ? 'creator-dashboard' : 'expert-dashboard',
-      history: 'expert-dashboard',
-      profile: 'expert-dashboard',
-      experts: 'creator-dashboard',
-      library: 'creator-dashboard',
-      settings: 'creator-dashboard',
-    };
-    if (screenMap[id]) {
-      go({ screen: screenMap[id] });
+    if (role === 'creator') {
+      go({ screen: 'creator-dashboard', tab: id });
+    } else {
+      go({ screen: 'expert-dashboard' });
     }
   };
 

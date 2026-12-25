@@ -1,6 +1,8 @@
 /* Tutorials - Simplified with Box Headers & Agroindustry Examples */
 
 function ExpertTutorials({ method = 'AHP' }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
   const Header = ({ children }) => (
     <div className="rounded-lg p-3 bg-blue-600 dark:bg-blue-700 mb-3 shadow-md">
       <h3 className="font-semibold text-[14px] text-white">{children}</h3>
@@ -131,6 +133,45 @@ function ExpertTutorials({ method = 'AHP' }) {
         </div>
       ),
     },
+    'ISM-MICMAC': {
+      overview: (
+        <div className="space-y-4">
+          <div>
+            <h2 className="font-semibold text-[15px] text-ink-900 dark:text-ink-50 mb-3">
+              {isId ? "Apa itu ISM-MICMAC?" : "What is ISM-MICMAC?"}
+            </h2>
+            <p className="text-[13px] text-ink-700 dark:text-ink-300 leading-relaxed mb-3">
+              {isId
+                ? "Interpretive Structural Modeling (ISM) memetakan hubungan sebab-akibat antar faktor kompleks menjadi hierarki bertingkat, sedangkan MICMAC mengelompokkan faktor berdasarkan Daya Dorong (Driver Power) dan Ketergantungan (Dependence Power)."
+                : "Interpretive Structural Modeling (ISM) maps directional relationships among complex factors into a multi-level hierarchy, while MICMAC classifies each factor by its Driving Power and Dependence Power."}
+            </p>
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3 space-y-1 text-[12px] text-emerald-900 dark:text-emerald-100">
+              <div><b>V</b> — {isId ? "Elemen baris (i) mempengaruhi elemen kolom (j), bukan sebaliknya" : "Row element (i) influences column element (j), not vice versa"}</div>
+              <div><b>A</b> — {isId ? "Elemen kolom (j) mempengaruhi elemen baris (i)" : "Column element (j) influences row element (i)"}</div>
+              <div><b>X</b> — {isId ? "Saling mempengaruhi dua arah (i ↔ j)" : "Mutual two-way influence (i ↔ j)"}</div>
+              <div><b>O</b> — {isId ? "Tidak ada hubungan langsung antara i dan j" : "No direct relationship between i and j"}</div>
+            </div>
+          </div>
+          <Header>{isId ? "Cara Mengisi Matriks SSIM" : "How to Fill the SSIM Matrix"}</Header>
+          <ol className="text-[13px] text-ink-700 dark:text-ink-300 space-y-2 list-decimal list-inside">
+            <li>{isId ? "Baca relasi kontekstual yang ditetapkan pembuat kasus (mis. \"mendorong / menghambat\")." : "Read the contextual relation defined by the case creator (e.g. \"drives / leads to\")."}</li>
+            <li>{isId ? "Untuk setiap pasangan elemen (i, j), pilih satu simbol: V, A, X, atau O." : "For each pair of elements (i, j), pick one symbol: V, A, X, or O."}</li>
+            <li>{isId ? "Tidak ada skor angka 1–9; fokus pada arah pengaruh struktural antar faktor." : "There is no 1–9 numeric scale; focus purely on directional structural influence."}</li>
+            <li>{isId ? "Pastikan semua pasangan terisi, lalu klik Submit." : "Ensure all pairs are filled, then click Submit."}</li>
+          </ol>
+        </div>
+      ),
+      example: (
+        <div className="bg-emerald-50 dark:bg-emerald-950/30 border-2 border-emerald-200 dark:border-emerald-800 rounded-lg p-4">
+          <Header>{isId ? "Contoh: Memetakan Hambatan Rantai Pasok Agroindustri" : "Example: Mapping Agroindustry Supply Chain Barriers"}</Header>
+          <p className="text-[12px] text-emerald-900/85 dark:text-emerald-100/85 leading-relaxed">
+            {isId
+              ? "Misalkan ada 5 faktor hambatan: Akses Modal, Infrastruktur Dingin, Keterampilan Petani, Standar Mutu, dan Daya Saing Ekspor. Jika Akses Modal mendorong Infrastruktur Dingin, pilih V. Sistem menggabungkan SSIM seluruh pakar menjadi Reachability Matrix (dengan aturan transitivitas), menyusun hierarki level (akar masalah di level terbawah), serta memplot 4 kuadran MICMAC (Autonomous, Dependent, Linkage, Independent)."
+              : "Suppose there are 5 barriers: Capital Access, Cold-Chain Infrastructure, Farmer Skills, Quality Standards, and Export Competitiveness. If Capital Access drives Cold-Chain Infrastructure, select V. The system aggregates all expert SSIMs into a Reachability Matrix (with transitivity), partitions hierarchy levels (root drivers at the bottom), and plots the 4 MICMAC quadrants (Autonomous, Dependent, Linkage, Independent)."}
+          </p>
+        </div>
+      ),
+    },
   };
 
   const sections = content[method] || content.AHP;
@@ -149,6 +190,8 @@ function ExpertTutorials({ method = 'AHP' }) {
 // =====================================================
 
 function CreatorTutorials({ method = 'AHP' }) {
+  const { lang } = useLanguage();
+  const isId = lang === 'id';
   const Header = ({ children }) => (
     <div className="rounded-lg p-3 bg-blue-600 dark:bg-blue-700 mb-3 shadow-md">
       <h3 className="font-semibold text-[14px] text-white">{children}</h3>
@@ -283,6 +326,47 @@ function CreatorTutorials({ method = 'AHP' }) {
         <div className="bg-pink-50 dark:bg-pink-950/30 border-2 border-pink-200 dark:border-pink-800 rounded-lg p-4">
           <Header>{tx("Contoh Kasus: Investasi Agribisnis Besar (Miliaran)")}</Header>
           <p className="text-[12px] text-pink-900/80 dark:text-pink-100/80 leading-relaxed">{tx("Investor besar invest di agroindustri: Pabrik Pupuk, Peternakan Sapi, Perkebunan Sawit. Investasi miliaran rupiah. Ada uncertainty tinggi (pasar volatile, policy bisa berubah). Ada dependensi kompleks: Harga Input mempengaruhi Margin Profit, Supply Chain mempengaruhi Efficiency, Market Demand mempengaruhi Revenue. Pakar isi rentang L,M,U untuk setiap penilaian. Sistem calculate fuzzy logic + network effect. Hasil: range score dengan uncertainty level. Investor tahu risk-return profile jelas dan bisa negotiate dengan investor lain atau bank lebih confident.")}</p>
+        </div>
+      ),
+    },
+    'ISM-MICMAC': {
+      overview: (
+        <div className="space-y-4">
+          <Header>{isId ? "Kapan Menggunakan ISM-MICMAC?" : "When to Use ISM-MICMAC?"}</Header>
+          <ul className="text-[13px] text-ink-700 dark:text-ink-300 space-y-2">
+            <li>{isId ? "✓ Ingin memetakan struktur hubungan antar 3–40 faktor/elemen (bukan sekadar ranking alternatif)" : "✓ Mapping structural relationships across 3–40 factors/elements (not just ranking alternatives)"}</li>
+            <li>{isId ? "✓ Ingin menemukan akar penggerak utama (Driver) vs faktor akibat (Dependent)" : "✓ Identifying root driving factors vs dependent outcomes"}</li>
+            <li>{isId ? "✓ Cocok untuk studi kebijakan, hambatan implementasi, strategi kelembagaan, dan riset sistem" : "✓ Ideal for policy studies, implementation barriers, institutional strategy, and systems research"}</li>
+          </ul>
+        </div>
+      ),
+      setup: (
+        <div className="space-y-4">
+          <Header>{isId ? "Setup Kasus ISM-MICMAC" : "Setting Up an ISM-MICMAC Case"}</Header>
+          <div className="text-[13px] text-ink-700 dark:text-ink-300 space-y-2">
+            <p><b>{isId ? "1. Daftar Elemen:" : "1. Element List:"}</b> {isId ? "Masukkan 3 hingga 40 faktor yang saling berkaitan dalam satu sistem." : "Define 3 to 40 interrelated factors within the system."}</p>
+            <p><b>{isId ? "2. Relasi Kontekstual:" : "2. Contextual Relation:"}</b> {isId ? "Tulis kalimat relasi yang jelas, misalnya \"mempengaruhi\", \"mendorong\", atau \"memperburuk\"." : "Write a clear directional relation, e.g. \"influences\", \"drives\", or \"enables\"."}</p>
+            <p><b>{isId ? "3. Pengumpulan Pakar:" : "3. Expert Input:"}</b> {isId ? "Undang pakar online, cetak kuesioner SSIM, atau isi langsung lewat mode Input Manual di Langkah 3." : "Invite experts online, print SSIM forms, or enter directly via Manual Entry in Step 3."}</p>
+          </div>
+        </div>
+      ),
+      interpret: (
+        <div className="space-y-4">
+          <Header>{isId ? "Interpretasi Hasil ISM & Kuadran MICMAC" : "Interpreting ISM Levels & MICMAC Quadrants"}</Header>
+          <div className="text-[13px] text-ink-700 dark:text-ink-300 space-y-2">
+            <p><b>{isId ? "Digraf Hierarki ISM:" : "ISM Hierarchy Digraph:"}</b> {isId ? "Level 1 (paling atas) adalah elemen paling dipengaruhi (tujuan/dampak), sedangkan level terbawah adalah akar penggerak strategis." : "Level 1 (top) contains the most dependent outcomes, while the bottom level holds the root strategic drivers."}</p>
+            <p><b>{isId ? "4 Kuadran MICMAC:" : "4 MICMAC Quadrants:"}</b> {isId ? "Independent (Daya Dorong tinggi — prioritas intervensi), Linkage (tinggi keduanya — sensitif), Dependent (Ketergantungan tinggi — indikator hasil), dan Autonomous (lemah keduanya)." : "Independent (high driving power — top intervention priority), Linkage (high on both — unstable/sensitive), Dependent (high dependence — outcome indicators), and Autonomous (low on both)."}</p>
+          </div>
+        </div>
+      ),
+      example: (
+        <div className="bg-emerald-50 dark:bg-emerald-950/30 border-2 border-emerald-200 dark:border-emerald-800 rounded-lg p-4">
+          <Header>{isId ? "Contoh Kasus: Faktor Kunci Adopsi Smart Farming" : "Example Case: Key Enablers of Smart Farming Adoption"}</Header>
+          <p className="text-[12px] text-emerald-900/85 dark:text-emerald-100/85 leading-relaxed">
+            {isId
+              ? "Peneliti mendefinisikan 6 elemen (Kebijakan Subsidi, Konektivitas Internet, Pelatihan Petani, Harga Sensor IoT, Kepercayaan Petani, Produktivitas Lahan) dengan relasi \"mendorong\". Setelah 4 pakar mengisi SSIM, hasil MICMAC menempatkan Kebijakan Subsidi & Konektivitas Internet di kuadran Independent (Level terbawah ISM) sebagai fondasi intervensi kebijakan, sedangkan Produktivitas Lahan berada di Level 1 (Dependent)."
+              : "A researcher defines 6 elements (Subsidy Policy, Internet Connectivity, Farmer Training, IoT Sensor Cost, Farmer Trust, Land Productivity) with relation \"drives\". After 4 experts complete the SSIM, MICMAC places Subsidy Policy & Internet Connectivity in the Independent quadrant (bottom ISM level) as root policy levers, while Land Productivity sits at Level 1 (Dependent)."}
+          </p>
         </div>
       ),
     },

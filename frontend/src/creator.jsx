@@ -1054,38 +1054,103 @@ function AnalyticsView() {
 }
 
 function LibraryView({ go }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const isId = lang === "id";
   const templates = [
-    { id:'erp',     title:t('creator.library.erp'),         method:'AHP',       crit:4, alt:4, domain:'IT · Procurement' },
-    { id:'beasiswa',title:t('creator.library.scholarship'), method:'Fuzzy AHP', crit:5, alt:12, domain:t('creator.library.domainAcademic') },
-    { id:'lokasi',  title:t('creator.library.location'),    method:'ANP',       crit:6, alt:3, domain:t('creator.library.domainStrategy') },
-    { id:'cio',     title:t('creator.library.clevel'),      method:'AHP',       crit:5, alt:5, domain:t('creator.library.domainHr') },
-    { id:'inovasi', title:t('creator.library.roadmap'),     method:'Fuzzy ANP', crit:4, alt:6, domain:t('creator.library.domainInnovation') },
-    { id:'supplier',title:t('creator.library.supplier'),    method:'AHP',       crit:5, alt:8, domain:'Supply Chain' },
+    {
+      id: "erp",
+      title: t("creator.library.erp"),
+      method: "AHP",
+      domain: "IT · Procurement",
+      description: isId ? "Evaluasi sistem ERP untuk integrasi keuangan, pengadaan, dan operasional perusahaan." : "Evaluate enterprise ERP platforms across finance, procurement, and operations.",
+      objective: isId ? "Memilih platform ERP terbaik yang seimbang antara biaya, fitur, dan kemudahan implementasi." : "Select the best-fit ERP platform balancing total cost, functionality, and rollout speed.",
+      criteria: isId ? ["Total Biaya (TCO)", "Kesesuaian Fitur", "Kecepatan Implementasi", "Dukungan Vendor"] : ["Total Cost of Ownership", "Functional Fit", "Implementation Speed", "Vendor Support"],
+      alternatives: ["SAP Business One", "Odoo Enterprise", "Oracle NetSuite", "Microsoft Dynamics 365"],
+    },
+    {
+      id: "beasiswa",
+      title: t("creator.library.scholarship"),
+      method: "FUZZY_AHP",
+      domain: t("creator.library.domainAcademic"),
+      description: isId ? "Seleksi penerima beasiswa pascasarjana dengan ketidakpastian penilaian antar penilai." : "Rank graduate scholarship applicants under subjective judgment uncertainty.",
+      objective: isId ? "Menentukan kandidat beasiswa paling layak secara transparan dan akuntabel." : "Select the most deserving scholarship candidates transparently.",
+      criteria: isId ? ["Prestasi Akademik", "Potensi Riset", "Kebutuhan Finansial", "Kepemimpinan", "Rekomendasi"] : ["Academic Merit", "Research Potential", "Financial Need", "Leadership", "Recommendations"],
+      alternatives: isId ? ["Kandidat A", "Kandidat B", "Kandidat C", "Kandidat D"] : ["Candidate A", "Candidate B", "Candidate C", "Candidate D"],
+    },
+    {
+      id: "lokasi",
+      title: t("creator.library.location"),
+      method: "ANP",
+      domain: t("creator.library.domainStrategy"),
+      description: isId ? "Penentuan lokasi pabrik/gudang baru dengan keterkaitan antar kriteria logistik dan biaya." : "Select a new facility site accounting for interdependencies between logistics and cost.",
+      objective: isId ? "Menemukan lokasi paling strategis untuk ekspansi jangka panjang." : "Identify the most strategic site for long-term expansion.",
+      criteria: isId ? ["Akses Logistik", "Biaya Lahan", "Ketersediaan Tenaga Kerja", "Kedekatan Pasar"] : ["Logistics Access", "Land Cost", "Labor Availability", "Market Proximity"],
+      alternatives: isId ? ["Kawasan Industri Bekasi", "Karawang Timur", "Kendal Industrial Park"] : ["Site A · West Corridor", "Site B · Port Zone", "Site C · Industrial Park"],
+    },
+    {
+      id: "ism-supply",
+      title: isId ? "Pemetaan Hambatan Rantai Pasok (ISM-MICMAC)" : "Supply Chain Barrier Modeling (ISM-MICMAC)",
+      method: "ISM",
+      domain: isId ? "Riset Sistem · Kebijakan" : "Systems Research · Policy",
+      description: isId ? "Analisis struktural hubungan sebab-akibat antar faktor penghambat efisiensi rantai pasok." : "Structural analysis of causal relationships among supply chain efficiency barriers.",
+      objective: isId ? "Menentukan faktor akar penggerak utama (Driver) untuk prioritas intervensi kebijakan." : "Identify root driving barriers to prioritize policy intervention.",
+      relation: isId ? "mendorong / memperburuk" : "drives / aggravates",
+      criteria: isId
+        ? ["Keterbatasan Akses Modal", "Infrastruktur Rantai Dingin", "Keterampilan Teknis SDM", "Standardisasi Mutu Produk", "Integrasi Informasi Pasar", "Daya Saing Ekspor"]
+        : ["Limited Capital Access", "Cold-Chain Infrastructure", "Technical Workforce Skills", "Quality Standardization", "Market Information Sharing", "Export Competitiveness"],
+      alternatives: [],
+    },
+    {
+      id: "cio",
+      title: t("creator.library.clevel"),
+      method: "AHP",
+      domain: t("creator.library.domainHr"),
+      description: isId ? "Penilaian kandidat pimpinan eksekutif oleh panel manajemen dan komisaris." : "Executive leadership candidate evaluation by an executive search panel.",
+      objective: isId ? "Memilih pemimpin dengan visi strategis dan rekam jejak eksekusi terbaik." : "Select the leader with the strongest strategic vision and execution track record.",
+      criteria: isId ? ["Visi Strategis", "Rekam Jejak Eksekusi", "Kepemimpinan Tim", "Tata Kelola & Integritas"] : ["Strategic Vision", "Execution Track Record", "Team Leadership", "Governance & Integrity"],
+      alternatives: isId ? ["Kandidat Internal A", "Kandidat Eksternal B", "Kandidat Eksternal C"] : ["Internal Candidate A", "External Candidate B", "External Candidate C"],
+    },
+    {
+      id: "supplier",
+      title: t("creator.library.supplier"),
+      method: "AHP",
+      domain: "Supply Chain",
+      description: isId ? "Evaluasi pemasok bahan baku utama berdasarkan kualitas, harga, dan ketepatan pengiriman." : "Evaluate key raw-material suppliers on quality, price, and delivery reliability.",
+      objective: isId ? "Menentukan pemasok utama yang andal dan kompetitif." : "Select the most reliable and cost-competitive primary supplier.",
+      criteria: isId ? ["Kualitas Bahan", "Harga Kompetitif", "Ketepatan Pengiriman", "Kapasitas Pasokan"] : ["Material Quality", "Competitive Pricing", "On-Time Delivery", "Supply Capacity"],
+      alternatives: ["PT Agro Prima", "CV Sumber Makmur", "PT Nusantara Tani"],
+    },
   ];
   return (
-    <div className="space-y-5">
-      <Card className="p-5 bg-brand-50/40 dark:bg-brand-950/20 border-brand-200/60 dark:border-brand-900">
-        <div className="flex items-center gap-3">
-          <span className="w-12 h-12 rounded-xl bg-brand-600 text-white grid place-items-center"><Icon name="book" className="w-6 h-6"/></span>
+    <div className="max-w-[1360px] mx-auto space-y-5">
+      <Card className="p-5">
+        <div className="flex items-center gap-3.5">
+          <span className="w-11 h-11 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200/70 dark:border-brand-800/60 text-brand-600 dark:text-brand-400 grid place-items-center shrink-0"><Icon name="book" className="w-5 h-5"/></span>
           <div>
-            <h2 className="font-serif text-[22px] text-ink-900 dark:text-ink-50 leading-tight">{t('creator.nav.library')}</h2>
-            <p className="text-[12.5px] text-ink-600 dark:text-ink-300">{t('creator.library.intro')}</p>
+            <h2 className="font-serif text-[20px] text-ink-900 dark:text-ink-50 leading-tight">{t("creator.nav.library")}</h2>
+            <p className="text-[12.5px] text-ink-500 dark:text-ink-400 mt-0.5">{t("creator.library.intro")}</p>
           </div>
         </div>
       </Card>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {templates.map(tpl => (
-          <Card key={tpl.id} className="p-5 hover:border-brand-400 dark:hover:border-brand-700 transition cursor-pointer group">
-            <div className="flex items-center justify-between mb-3">
-              <Badge tone="slate">{tpl.domain}</Badge>
-              <MethodBadge method={tpl.method}/>
+          <Card key={tpl.id} interactive className="p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <Badge tone="slate">{tpl.domain}</Badge>
+                <MethodBadge method={tpl.method}/>
+              </div>
+              <h3 className="font-serif text-[17.5px] text-ink-900 dark:text-ink-50 leading-snug">{tpl.title}</h3>
+              <p className="text-[12px] text-ink-500 dark:text-ink-400 mt-1.5 leading-relaxed line-clamp-2">{tpl.description}</p>
+              <div className="font-mono-num text-[11.5px] text-ink-500 mt-3">
+                {tpl.method === "ISM"
+                  ? (isId ? `${tpl.criteria.length} elemen struktural` : `${tpl.criteria.length} structural elements`)
+                  : t("creator.library.counts", { crit: tpl.criteria.length, alt: tpl.alternatives.length })}
+              </div>
             </div>
-            <h3 className="font-serif text-[19px] text-ink-900 dark:text-ink-50 leading-snug">{tpl.title}</h3>
-            <div className="text-[12px] text-ink-500 mt-1.5">{t('creator.library.counts', { crit: tpl.crit, alt: tpl.alt })}</div>
-            <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100 dark:border-ink-800">
-              <span className="text-[11.5px] text-ink-500">{t('creator.library.estimate')}</span>
-              <Button size="sm" iconRight="arrowR" onClick={()=>go({ screen:'wizard' })}>{t('creator.library.use')}</Button>
+            <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100 dark:border-white/[0.06]">
+              <span className="text-[11.5px] text-ink-400">{t("creator.library.estimate")}</span>
+              <Button size="sm" iconRight="arrowR" data-testid={`use-template-${tpl.id}`} onClick={() => go({ screen: "wizard", template: tpl })}>{t("creator.library.use")}</Button>
             </div>
           </Card>
         ))}
@@ -1093,7 +1158,6 @@ function LibraryView({ go }) {
     </div>
   );
 }
-
 function SettingsView({ user }) {
   const { t } = useLanguage();
   const [defaultMethod, setDefaultMethod] = useState(normMethod(user?.defaultMethod) || 'AHP');
@@ -1166,7 +1230,7 @@ function SettingsView({ user }) {
 // =====================================================
 // Wizard
 // =====================================================
-function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMethod }) {
+function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMethod, initialTemplate }) {
   useLanguage(); // subscribe so tx() copy re-renders on language change
   const isEdit = !!caseId;
   const [step, setStep] = useState(0);
@@ -1175,8 +1239,20 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
   const [caseStatus, setCaseStatus] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  const defaultFutureDeadline = () => {
+    const d = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T23:59`;
+  };
+
   // wizard state
-  const [info, setInfo] = useState({
+  const [info, setInfo] = useState(() => initialTemplate ? {
+    name: initialTemplate.title || "",
+    description: initialTemplate.description || "",
+    objective: initialTemplate.objective || "",
+    method: initialTemplate.method || "AHP",
+    deadline: defaultFutureDeadline(),
+    relation: initialTemplate.relation || "",
+  } : {
     name: '',
     description: '',
     objective: '',
@@ -1202,8 +1278,16 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
     { id:'review', label:tx("Review & Publikasi"), hint:tx("Periksa kembali") },
   ];
 
-  const [crits, setCrits] = useState([]);
-  const [alts, setAlts] = useState([]);
+  const [crits, setCrits] = useState(() => (initialTemplate?.criteria || []).map((name, i) => ({
+    id: `tpl-c-${i + 1}`,
+    name,
+    desc: '',
+    subs: [],
+  })));
+  const [alts, setAlts] = useState(() => (initialTemplate?.alternatives || []).map((name, i) => ({
+    id: `tpl-a-${i + 1}`,
+    name,
+  })));
   const [deps, setDeps] = useState([]); // ANP dependencies
   const [showDepModal, setShowDepModal] = useState(false);
 
