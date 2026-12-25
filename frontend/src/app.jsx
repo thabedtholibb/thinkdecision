@@ -1,8 +1,65 @@
-/* App shell — screen state, theme, toast, mounts everything */
+/* App shell — screen state, URL hash routing, theme, toast, mounts everything */
 /* Now using AppContext for global state management */
 
+const CREATOR_TABS = ['dashboard', 'cases', 'experts', 'library', 'settings'];
+
+function routeToHash(r) {
+  if (!r || !r.screen || r.screen === 'landing') return '#/';
+  switch (r.screen) {
+    case 'login-creator':     return '#/login';
+    case 'login-expert':      return '#/expert/login';
+    case 'register':          return '#/register';
+    case 'complete-profile':  return '#/complete-profile';
+    case 'creator-dashboard': {
+      const tab = CREATOR_TABS.includes(r.tab) ? r.tab : 'dashboard';
+      return tab === 'dashboard' ? '#/dashboard' : `#/${tab}`;
+    }
+    case 'creator-tutorial':  return '#/tutorial';
+    case 'wizard':            return r.caseId ? `#/cases/${encodeURIComponent(r.caseId)}/edit` : '#/cases/new';
+    case 'caseDetail':        return r.caseId ? `#/cases/${encodeURIComponent(r.caseId)}` : '#/cases';
+    case 'results':           return r.caseId ? `#/cases/${encodeURIComponent(r.caseId)}/results` : '#/cases';
+    case 'expert-dashboard':  return '#/expert/dashboard';
+    case 'expert-tutorial':   return '#/expert/tutorial';
+    case 'expert-fill':       return r.caseId ? `#/expert/cases/${encodeURIComponent(r.caseId)}` : '#/expert/dashboard';
+    default:                  return '#/';
+  }
+}
+
+function hashToRoute(rawHash) {
+  if (!rawHash || !rawHash.startsWith('#/')) return null;
+  const path = rawHash.slice(1).split('?')[0].replace(/\/+$/, '') || '/';
+  if (path === '/') return { screen: 'landing', caseId: null, tab: null };
+  if (path === '/login') return { screen: 'login-creator', caseId: null, tab: null };
+  if (path === '/expert/login') return { screen: 'login-expert', caseId: null, tab: null };
+  if (path === '/register') return { screen: 'register', caseId: null, tab: null };
+  if (path === '/complete-profile') return { screen: 'complete-profile', caseId: null, tab: null };
+  if (path === '/dashboard') return { screen: 'creator-dashboard', caseId: null, tab: 'dashboard' };
+  if (path === '/cases') return { screen: 'creator-dashboard', caseId: null, tab: 'cases' };
+  if (path === '/experts') return { screen: 'creator-dashboard', caseId: null, tab: 'experts' };
+  if (path === '/library') return { screen: 'creator-dashboard', caseId: null, tab: 'library' };
+  if (path === '/settings') return { screen: 'creator-dashboard', caseId: null, tab: 'settings' };
+  if (path === '/tutorial') return { screen: 'creator-tutorial', caseId: null, tab: null };
+  if (path === '/cases/new') return { screen: 'wizard', caseId: null, tab: null };
+  if (path === '/expert/dashboard') return { screen: 'expert-dashboard', caseId: null, tab: null };
+  if (path === '/expert/tutorial') return { screen: 'expert-tutorial', caseId: null, tab: null };
+  let m;
+  if ((m = path.match(/^\/cases\/([^/]+)\/edit$/))) return { screen: "wizard", caseId: decodeURIComponent(m[1]), tab: null };
+  if ((m = path.match(/^\/cases\/([^/]+)\/results$/))) return { screen: "results", caseId: decodeURIComponent(m[1]), tab: null };
+  if ((m = path.match(/^\/cases\/([^/]+)$/))) return { screen: "caseDetail", caseId: decodeURIComponent(m[1]), tab: null };
+  if ((m = path.match(/^\/expert\/cases\/([^/]+)$/))) return { screen: "expert-fill", caseId: decodeURIComponent(m[1]), tab: null };
+  return null;
+}
+
 function AppContent() {
-  const [route, setRoute] = useState({ screen: 'landing', role: null, caseId: null });
+  const [route, setRoute] = useState(() => {
+    const fromHash = hashToRoute(window.location.hash);
+    if (fromHash) return { role: null, ...fromHash };
+    try {
+      const saved = JSON.parse(localStorage.getItem('decideai:route') || 'null');
+      if (saved && saved.screen) return saved;
+    } catch {}
+    return { screen: 'landing', role: null, caseId: null, tab: null };
+  });
   const [toast, setToast] = useState(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
 
@@ -84,17 +141,38 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [route.screen]);
 
-  // restore last screen from localStorage so refresh during iteration doesn't lose place
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('decideai:route') || 'null');
-      if (saved && saved.screen) setRoute(saved);
-    } catch {}
-  }, []);
-
+  // Keep URL hash and localStorage in sync with current route
+  const hasSyncedHashRef = useRef(false);
   useEffect(() => {
     try { localStorage.setItem('decideai:route', JSON.stringify(route)); } catch {}
+    const targetHash = routeToHash(route);
+    if (window.location.hash !== targetHash && !window.location.hash.includes("googleToken=")) {
+      if (!hasSyncedHashRef.current) {
+        window.history.replaceState(null, "", targetHash);
+      } else {
+        window.history.pushState(null, "", targetHash);
+      }
+    }
+    hasSyncedHashRef.current = true;
   }, [route]);
+
+  // Support browser Back / Forward navigation via hashchange & popstate
+  useEffect(() => {
+    const syncFromHash = () => {
+      const parsed = hashToRoute(window.location.hash);
+      if (!parsed) return;
+      setRoute(prev => {
+        if (prev.screen === parsed.screen && prev.caseId === parsed.caseId && (prev.tab || null) === (parsed.tab || null)) return prev;
+        return { ...prev, ...parsed };
+      });
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
+  }, []);
 
   useEffect(() => {
     const handleTokenExpired = () => {
@@ -126,7 +204,7 @@ function AppContent() {
   };
 
   const theme = isDark ? 'dark' : 'light';
-  const props = { go, theme, onToggleTheme, onSwitchRole, user, caseId: route.caseId };
+  const props = { go, theme, onToggleTheme, onSwitchRole, user, caseId: route.caseId, tab: route.tab };
 
   let view = null;
   if (!authChecked) {

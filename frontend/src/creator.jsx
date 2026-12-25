@@ -14,9 +14,12 @@ const creatorNav = (t) => CREATOR_NAV.map(item => ({ ...item, label: t(item.labe
 // =====================================================
 // Dashboard
 // =====================================================
-function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user }) {
+function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab }) {
   const { t } = useLanguage();
-  const [navActive, setNavActive] = useState('dashboard');
+  const [navActive, setNavActive] = useState(tab || 'dashboard');
+  useEffect(() => {
+    setNavActive(tab || 'dashboard');
+  }, [tab]);
   const [deletedIds, setDeletedIds] = useState([]);
   const [confirmDel, setConfirmDel] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -111,6 +114,7 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user }) {
       go({ screen: 'creator-tutorial' });
     } else {
       setNavActive(id);
+      go({ screen: 'creator-dashboard', tab: id });
     }
   };
   const headerByNav = {

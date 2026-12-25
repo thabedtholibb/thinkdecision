@@ -131,14 +131,16 @@ test.describe('Web Version (DecideAI.html)', () => {
     await page.goto('/DecideAI.html');
 
     await page.getByRole('button', { name: /Sign in as Case Creator/i }).click();
+    await expect(page).toHaveURL(/#\/login$/);
     await expect(page.getByTestId('btn-google-login')).toBeVisible();
     await page.locator('input[name="email"]').fill('creator@example.com');
     await page.locator('input[name="password"]').fill('password123');
     await page.getByRole('button', { name: /Sign in/i }).last().click();
 
-    // Creator dashboard + Sidebar labels visible
+    // Creator dashboard + Sidebar labels visible + URL updated
     const aside = page.locator('aside');
     await expect(aside).toBeVisible();
+    await expect(page).toHaveURL(/#\/dashboard$/);
     await expect(aside).toContainText('Dashboard');
     await expect(aside).toContainText('My Cases');
     await expect(aside).toContainText('Experts');
@@ -156,11 +158,15 @@ test.describe('Web Version (DecideAI.html)', () => {
     await page.waitForTimeout(260);
     await expect(aside).toContainText('My Cases');
 
-    // Open New Case Wizard — verify Sidebar labels are ALSO rendered in Wizard (previously blank!)
+    // Open New Case Wizard — verify Sidebar labels & URL #/cases/new + browser Back
     await page.getByRole('button', { name: /New Case/i }).click();
+    await expect(page).toHaveURL(/#\/cases\/new$/);
     await expect(page.locator('aside')).toContainText('My Cases');
     await expect(page.locator('aside')).toContainText('Experts');
     await expect(page.locator('h1')).toContainText(/Create New Case/i);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/dashboard$/);
   });
 
   test('Google OAuth callback routes new users to Complete Profile and then into Creator Dashboard', async ({ page }) => {
