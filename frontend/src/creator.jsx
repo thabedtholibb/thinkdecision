@@ -3730,241 +3730,260 @@ function ExportTab({ caseData, resultData }) {
     }
   };
 
+  const [copiedMsg, setCopiedMsg] = useState("");
+
   const handleExcelExport = async () => {
     setDownloading('xlsx');
     try {
-      // Generate Excel data using pure JavaScript (no external library)
-      const summaryData = [
-        [tx("RINGKASAN HASIL AGREGASI")],
-        [],
-        [tx("Kasus:"), caseData?.name || ''],
-        [tx("Metode:"), methodLabel(caseData?.method)],
-        [tx("Tanggal Export:"), new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US')],
-        [tx('Status:'), resultData?.alternativeScores?.length > 0 ? tx('Selesai') : tx('Menunggu')],
-        [],
-        [tx('REKOMENDASI TERATAS')],
-        [tx("Alternatif:"), resultData?.recommendation?.name || ''],
-        [tx('Skor:'), (resultData?.recommendation?.score || 0).toFixed(3)],
-        [tx('CR (Konsistensi):'), (resultData?.consistencyRatio || 0).toFixed(3)],
+      const isId = lang === "id";
+      const dateStr = new Date().toISOString().split("T")[0];
+      const safeName = (caseData?.name || (isId ? "hasil" : "results")).replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const crVal = Number(resultData?.consistencyRatio || 0);
+
+      const summaryRows = [
+        [isId ? "Metrik" : "Metric", isId ? "Nilai" : "Value"],
+        [isId ? "Nama Kasus" : "Case Name", caseData?.name || ""],
+        [isId ? "Metode Analisis" : "Analysis Method", methodLabel(caseData?.method)],
+        [isId ? "Tanggal Ekspor" : "Export Date", dateStr],
+        [isId ? "Rekomendasi Teratas (#1)" : "Top Recommendation (#1)", resultData?.recommendation?.name || "-"],
+        [isId ? "Skor Rekomendasi" : "Top Score", Number((resultData?.recommendation?.score || 0).toFixed(4))],
+        ["Consistency Ratio (CR)", Number(crVal.toFixed(4))],
+        [isId ? "Status Konsistensi" : "Consistency Status", crVal <= 0.10 ? (isId ? "Konsisten (<= 0.10)" : "Consistent (<= 0.10)") : (isId ? "Perlu Tinjauan (> 0.10)" : "Needs Review (> 0.10)")],
       ];
 
-      const criteriaData = [[tx("BOBOT KRITERIA AKHIR")], [], [tx("Kriteria"), tx("Bobot"), tx('Persentase')]];
-      (resultData?.criteriaWeights || []).forEach(c => {
-        criteriaData.push([c.name, c.weight.toFixed(3), (c.weight * 100).toFixed(1) + '%']);
-      });
+      const criteriaRows = [
+        [isId ? "Peringkat" : "Rank", isId ? "Kriteria" : "Criterion", isId ? "Bobot (Desimal)" : "Weight (Decimal)", isId ? "Persentase (%)" : "Percentage (%)"],
+        ...[...(resultData?.criteriaWeights || [])]
+          .sort((a, b) => (b.weight || 0) - (a.weight || 0))
+          .map((c, idx) => [idx + 1, c.name, Number((c.weight || 0).toFixed(4)), Number(((c.weight || 0) * 100).toFixed(2))]),
+      ];
 
-      const altData = [[tx("PERINGKAT ALTERNATIF")], [], [tx('Peringkat'), tx("Alternatif"), tx('Skor'), tx('Persentase')]];
-      (resultData?.alternativeScores || []).forEach((a, i) => {
-        altData.push([i + 1, a.name, a.score.toFixed(3), (a.score * 100).toFixed(1) + '%']);
-      });
+      const altScores = [...(resultData?.alternativeScores || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+      const critCols = (resultData?.criteriaWeights || []).map(c => c.name);
+      const hasLocal = altScores.some(a => a.localScores && Object.keys(a.localScores).length > 0);
+      const altHeader = [
+        isId ? "Peringkat" : "Rank",
+        isId ? "Alternatif" : "Alternative",
+        isId ? "Skor Global" : "Global Score",
+        isId ? "Persentase (%)" : "Percentage (%)",
+        ...(hasLocal ? critCols : []),
+      ];
+      const altRows = [
+        altHeader,
+        ...altScores.map((a, idx) => [
+          idx + 1,
+          a.name,
+          Number((a.score || 0).toFixed(4)),
+          Number(((a.score || 0) * 100).toFixed(2)),
+          ...(hasLocal ? (resultData?.criteriaWeights || []).map(c => Number(((a.localScores?.[c.id] ?? a.localScores?.[c.name] ?? 0)).toFixed(4))) : []),
+        ]),
+      ];
 
-      // Convert to CSV format (Excel readable)
-      const csvContent = [
-        ...summaryData.map(r => r.join('\t')),
-        '',
-        ...criteriaData.map(r => r.join('\t')),
-        '',
-        ...altData.map(r => r.join('\t')),
-      ].join('\n');
+      const expertsList = resultData?.expertResults || resultData?.experts || caseData?.experts || [];
+      const expertRows = [
+        [isId ? "Nama Pakar" : "Expert Name", "Email", isId ? "Status" : "Status", "CR", isId ? "Konsistensi" : "Consistency"],
+        ...expertsList.map(ex => {
+          const exCr = ex.cr ?? ex.consistencyRatio ?? ex.consistency_ratio ?? null;
+          return [
+            ex.name || ex.expertName || ex.users?.name || "-",
+            ex.email || ex.users?.email || "-",
+            ex.status || "submitted",
+            exCr !== null && exCr !== undefined ? Number(Number(exCr).toFixed(4)) : "-",
+            exCr !== null && exCr !== undefined ? (Number(exCr) <= 0.10 ? "OK (<=0.10)" : "Review (>0.10)") : "-",
+          ];
+        }),
+      ];
 
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `${caseData?.name || (lang === 'id' ? 'hasil' : 'results')}-${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      console.log('[ExcelExport] Export berhasil');
-      setDownloading(null);
+      window.downloadExcelWorkbook(`${safeName}_${dateStr}.xls`, [
+        { name: isId ? "Ringkasan" : "Summary", rows: summaryRows },
+        { name: isId ? "Bobot Kriteria" : "Criteria Weights", rows: criteriaRows },
+        { name: isId ? "Peringkat Alternatif" : "Alternative Ranking", rows: altRows },
+        { name: isId ? "Konsistensi Pakar" : "Expert Consistency", rows: expertRows },
+      ]);
     } catch (error) {
-      console.error('[ExcelExport] Error:', error);
-      alert(tx('Gagal mengekspor Excel: ') + error.message);
+      console.error("[ExcelExport] Error:", error);
+      alert(tx("Gagal mengekspor Excel: ") + error.message);
+    } finally {
       setDownloading(null);
     }
+  };
+
+  const buildHierarchySvgString = () => {
+    const isId = lang === "id";
+    const W = 1600, H = 960;
+    const criteria = (resultData?.criteriaWeights?.length ? resultData.criteriaWeights : (caseData?.criteria || []).map(c => ({ id: c.id, name: c.name, weight: 0 })));
+    const alts = [...(resultData?.alternativeScores?.length ? resultData.alternativeScores : (caseData?.alternatives || []).map(a => ({ id: a.id, name: a.name, score: 0 })))].sort((a, b) => (b.score || 0) - (a.score || 0));
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const trunc = (s, max = 22) => String(s || "").length > max ? String(s).slice(0, max - 1) + "…" : String(s || "");
+
+    const goalW = 360, goalH = 74, goalX = (W - goalW) / 2, goalY = 105;
+    const critCount = Math.max(criteria.length, 1);
+    const critW = Math.min(220, Math.floor((W - 140) / critCount) - 24);
+    const critH = 76, critY = 310;
+    const critStep = (W - 120) / critCount;
+
+    const altCount = Math.max(alts.length, 1);
+    const altW = Math.min(240, Math.floor((W - 140) / altCount) - 24);
+    const altH = 86, altY = 560;
+    const altStep = (W - 120) / altCount;
+
+    const critCoords = criteria.map((c, i) => ({ x: 60 + i * critStep + (critStep - critW) / 2, y: critY, cx: 60 + i * critStep + critStep / 2, c }));
+    const altCoords = alts.map((a, i) => ({ x: 60 + i * altStep + (altStep - altW) / 2, y: altY, cx: 60 + i * altStep + altStep / 2, a, rank: i + 1 }));
+
+    let paths = "";
+    critCoords.forEach(({ cx }) => {
+      const midY = (goalY + goalH + critY) / 2;
+      paths += `<path d="M ${W / 2} ${goalY + goalH} C ${W / 2} ${midY}, ${cx} ${midY}, ${cx} ${critY}" fill="none" stroke="#94A3B8" stroke-width="2" opacity="0.7"/>`;
+    });
+    critCoords.forEach(({ cx: ccx }) => {
+      altCoords.forEach(({ cx: acx }) => {
+        const midY = (critY + critH + altY) / 2;
+        paths += `<path d="M ${ccx} ${critY + critH} C ${ccx} ${midY}, ${acx} ${midY}, ${acx} ${altY}" fill="none" stroke="#CBD5E1" stroke-width="1.25" opacity="0.65"/>`;
+      });
+    });
+
+    const critNodes = critCoords.map(({ x, y, c }) => `
+      <g>
+        <rect x="${x}" y="${y}" width="${critW}" height="${critH}" rx="12" fill="#FFFFFF" stroke="#4F46E5" stroke-width="2"/>
+        <text x="${x + critW / 2}" y="${y + 30}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="600" fill="#0F172A">${esc(trunc(c.name, 22))}</text>
+        <text x="${x + critW / 2}" y="${y + 54}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" fill="#4F46E5">${((c.weight || 0) * 100).toFixed(1)}% (${(c.weight || 0).toFixed(3)})</text>
+      </g>`).join("");
+
+    const rankColors = ["#10B981", "#0EA5E9", "#F59E0B", "#64748B"];
+    const altNodes = altCoords.map(({ x, y, a, rank }) => {
+      const col = rankColors[Math.min(rank - 1, rankColors.length - 1)];
+      return `
+      <g>
+        <rect x="${x}" y="${y}" width="${altW}" height="${altH}" rx="12" fill="${rank === 1 ? "#ECFDF5" : "#FFFFFF"}" stroke="${col}" stroke-width="${rank === 1 ? 2.5 : 1.75}"/>
+        <rect x="${x + 10}" y="${y + 10}" width="32" height="22" rx="6" fill="${col}"/>
+        <text x="${x + 26}" y="${y + 25}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">#${rank}</text>
+        <text x="${x + altW / 2}" y="${y + 44}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="600" fill="#0F172A">${esc(trunc(a.name, 22))}</text>
+        <text x="${x + altW / 2}" y="${y + 68}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" fill="${col}">${((a.score || 0) * 100).toFixed(1)}% (${(a.score || 0).toFixed(3)})</text>
+      </g>`;
+    }).join("");
+
+    const cr = Number(resultData?.consistencyRatio || 0);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <rect width="${W}" height="${H}" fill="#FFFFFF"/>
+      <text x="${W / 2}" y="46" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#0F172A">${esc(caseData?.name || (isId ? "Hierarki Keputusan" : "Decision Hierarchy"))}</text>
+      <text x="${W / 2}" y="74" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" fill="#64748B">${esc(methodLabel(caseData?.method))} · Consistency Ratio (CR): ${cr.toFixed(3)} (${cr <= 0.10 ? (isId ? "Konsisten" : "Consistent") : (isId ? "Perlu Tinjauan" : "Needs Review")})</text>
+      <text x="60" y="${goalY + 42}" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#94A3B8">LEVEL 1 · GOAL</text>
+      <text x="60" y="${critY + 42}" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#94A3B8">LEVEL 2 · ${isId ? "KRITERIA" : "CRITERIA"}</text>
+      <text x="60" y="${altY + 48}" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#94A3B8">LEVEL 3 · ${isId ? "ALTERNATIF" : "ALTERNATIVES"}</text>
+      ${paths}
+      <rect x="${goalX}" y="${goalY}" width="${goalW}" height="${goalH}" rx="14" fill="#4F46E5"/>
+      <text x="${W / 2}" y="${goalY + 30}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="600" fill="#E0E7FF" letter-spacing="1.2">DECISION GOAL</text>
+      <text x="${W / 2}" y="${goalY + 53}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">${esc(trunc(caseData?.name || "Goal", 34))}</text>
+      ${critNodes}
+      ${altNodes}
+      <line x1="60" y1="885" x2="${W - 60}" y2="885" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="60" y="918" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" fill="#64748B">Think Decision · ${esc(methodLabel(caseData?.method))} · Exported ${new Date().toLocaleDateString(isId ? "id-ID" : "en-US")}</text>
+    </svg>`;
+  };
+
+  const handleSVGExport = () => {
+    const svgStr = buildHierarchySvgString();
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handlePNGExport = async () => {
     setDownloading('png');
     try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1920;
-      canvas.height = 1200;
-      const ctx = canvas.getContext('2d');
-
-      // Background
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0, 0, 1920, 1200);
-
-      // Helper functions
-      const drawBox = (x, y, w, h, text, weight, color) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = '#666';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, y, w, h);
-
-        ctx.fillStyle = 'white';
-        ctx.font = 'bold 14px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, x + w / 2, y + h / 2 - 12);
-
-        if (weight) {
-          ctx.font = '12px Arial';
-          ctx.fillText(weight, x + w / 2, y + h / 2 + 12);
-        }
-      };
-
-      const drawLine = (x1, y1, x2, y2, color = '#999', width = 2) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      };
-
-      // Title
-      ctx.fillStyle = '#333';
-      ctx.font = 'bold 24px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText(caseData?.name || tx('Hierarki Keputusan'), 960, 40);
-
-      // Level 1: Goal
-      const goalX = 860;
-      const goalY = 80;
-      const goalW = 200;
-      const goalH = 70;
-      drawBox(goalX, goalY, goalW, goalH, 'GOAL', '', '#6366f1');
-
-      // Level 2: Criteria
-      const criteria = caseData?.criteria || [];
-      const critY = 220;
-      const critH = 80;
-      const critW = 140;
-      const critSpacing = (1920 - 200) / Math.max(criteria.length, 1);
-      const critStartX = 100;
-
-      criteria.forEach((c, i) => {
-        const x = critStartX + i * critSpacing + (critSpacing - critW) / 2;
-        const weight = resultData?.criteriaWeights?.[i]?.weight || 0;
-        const weightText = (weight * 100).toFixed(1) + '%';
-
-        drawBox(x, critY, critW, critH, c.name.substring(0, 18), weightText, '#10b981');
-
-        // Line from goal to criteria
-        drawLine(goalX + goalW / 2, goalY + goalH, x + critW / 2, critY, '#ccc', 2);
+      const svgStr = buildHierarchySvgString();
+      const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = url;
       });
-
-      // Level 3: Alternatives
-      const alts = caseData?.alternatives || [];
-      const altY = 400;
-      const altH = 100;
-      const altW = 160;
-      const altSpacing = (1920 - 200) / Math.max(alts.length, 1);
-      const altStartX = 100;
-
-      alts.forEach((a, i) => {
-        const x = altStartX + i * altSpacing + (altSpacing - altW) / 2;
-        const score = resultData?.alternativeScores?.[i]?.score || 0;
-        const scoreText = (score * 100).toFixed(1) + '%';
-        const rank = i + 1;
-
-        // Color based on rank
-        let color = '#0ea5e9';
-        if (rank === 1) color = '#10b981';
-        else if (rank === 2) color = '#f59e0b';
-        else if (rank === 3) color = '#ef4444';
-
-        drawBox(x, altY, altW, altH, `${rank}. ${a.name.substring(0, 12)}`, scoreText, color);
-
-        // Lines from all criteria to this alternative
-        criteria.forEach((_, ci) => {
-          const cx = critStartX + ci * critSpacing + (critSpacing - critW) / 2 + critW / 2;
-          drawLine(cx, critY + critH, x + altW / 2, altY, '#ddd', 1);
-        });
-      });
-
-      // Legend
-      let legendY = 580;
-      ctx.fillStyle = '#333';
-      ctx.font = 'bold 14px Arial';
-      ctx.textAlign = 'left';
-      ctx.fillText(tx("Ranking Alternatif:"), 100, legendY);
-
-      legendY += 35;
-      ctx.font = '12px Arial';
-      (resultData?.alternativeScores || []).forEach((a, i) => {
-        const colors = ['#10b981', '#f59e0b', '#ef4444'];
-        const color = colors[i] || '#94a3b8';
-        ctx.fillStyle = color;
-        ctx.fillRect(100, legendY - 12, 20, 20);
-        ctx.strokeStyle = '#666';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(100, legendY - 12, 20, 20);
-
-        ctx.fillStyle = '#333';
-        ctx.fillText(`${i + 1}. ${a.name} - ${(a.score * 100).toFixed(1)}%`, 140, legendY);
-        legendY += 28;
-      });
-
-      // Consistency info
-      ctx.fillStyle = '#666';
-      ctx.font = '11px Arial';
-      ctx.textAlign = 'left';
-      ctx.fillText(`${tx('CR (Konsistensi):')} ${(resultData?.consistencyRatio || 0).toFixed(3)} - ${(resultData?.consistencyRatio || 0) <= 0.1 ? tx('✓ Konsisten') : tx('✗ Tidak Konsisten')}`, 100, 1100);
-      ctx.fillText(`${tx('Tanggal Export:')} ${new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US')}`, 100, 1125);
-      ctx.fillText('Think Decision - AHP Decision Support System', 100, 1160);
-
-      // Download
-      const link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
-      link.download = `${caseData?.name || (lang === 'id' ? 'hierarki' : 'hierarchy')}-${new Date().toISOString().split('T')[0]}.png`;
+      const canvas = document.createElement("canvas");
+      canvas.width = 2400;
+      canvas.height = 1440;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = `${(caseData?.name || "hierarchy").replace(/[^a-zA-Z0-9_-]+/g, "_")}-${new Date().toISOString().split("T")[0]}.png`;
       link.click();
-
-      setDownloading(null);
-      console.log('[PNGExport] Export berhasil');
     } catch (error) {
-      console.error('[PNGExport] Error:', error);
-      alert(tx('Gagal mengekspor PNG: ') + error.message);
+      console.error("[PNGExport] Error:", error);
+      alert(tx("Gagal mengekspor PNG: ") + error.message);
+    } finally {
       setDownloading(null);
     }
   };
 
+  const handleCopyAcademicTable = async () => {
+    const isId = lang === "id";
+    const alts = [...(resultData?.alternativeScores || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+    const crits = [...(resultData?.criteriaWeights || [])].sort((a, b) => (b.weight || 0) - (a.weight || 0));
+    const lines = [
+      `${caseData?.name || "Think Decision"} (${methodLabel(caseData?.method)}) | CR = ${(resultData?.consistencyRatio || 0).toFixed(4)}`,
+      "",
+      isId ? "Peringkat\tKriteria\tBobot\tPersentase" : "Rank\tCriterion\tWeight\tPercentage",
+      ...crits.map((c, i) => `${i + 1}\t${c.name}\t${(c.weight || 0).toFixed(4)}\t${((c.weight || 0) * 100).toFixed(2)}%`),
+      "",
+      isId ? "Peringkat\tAlternatif\tSkor Global\tPersentase" : "Rank\tAlternative\tGlobal Score\tPercentage",
+      ...alts.map((a, i) => `${i + 1}\t${a.name}\t${(a.score || 0).toFixed(4)}\t${((a.score || 0) * 100).toFixed(2)}%`),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(lines);
+      setCopiedMsg(isId ? "Tabel disalin — langsung Paste di Word / Excel!" : "Table copied — paste directly into Word / Excel!");
+      setTimeout(() => setCopiedMsg(""), 3500);
+    } catch (_) {}
+  };
+
+  const isId = lang === "id";
   const opts = [
-    { id:'pdf',  title:tx('Laporan PDF'),          desc:tx("Ringkasan eksekutif + detail bobot, hierarki, & sensitivity (12 hal)"), icon:'file', handler: handlePDFExport },
-    { id:'xlsx', title:tx('Excel (Data Mentah)'),   desc:tx("Matriks per pakar, bobot lokal/global, CR — siap di-replikasi"), icon:'grid', handler: handleExcelExport },
-    { id:'png',  title:tx('Gambar Hierarki PNG'),   desc:tx("Diagram pohon transparan, 1920×1080, untuk slide"), icon:'eye', handler: handlePNGExport },
-    { id:'json', title:tx('Bundle JSON'),           desc:tx("Seluruh konfigurasi & hasil — untuk dijalankan ulang di tools lain"), icon:'flask', handler: handleJSONExport },
+    { id:"xlsx", title: isId ? "Workbook Excel Multi-Sheet (.xls)" : "Multi-Sheet Excel Workbook (.xls)", desc: isId ? "4 sheet rapi (Ringkasan, Bobot Kriteria, Peringkat Alternatif + skor lokal, Konsistensi Pakar CR)" : "4 structured sheets (Summary, Criteria Weights, Alternative Ranking + local scores, Expert CR)", icon:"grid", handler: handleExcelExport },
+    { id:"png",  title: isId ? "Diagram Hierarki HD (PNG 2400px)" : "HD Hierarchy Diagram (PNG 2400px)", desc: isId ? "Diagram publikasi resolusi tinggi dengan bobot, peringkat, & CR — siap tempel di Bab IV" : "High-DPI publication diagram with weights, ranks, & CR — ready for thesis/paper", icon:"eye", handler: handlePNGExport },
+    { id:"svg",  title: isId ? "Diagram Vektor (SVG)" : "Vector Diagram (SVG)", desc: isId ? "Gambar vektor tajam tanpa pecah untuk Word, LaTeX, atau jurnal internasional" : "Lossless vector diagram for Word, LaTeX, or journal manuscripts", icon:"branch", handler: handleSVGExport },
+    { id:"pdf",  title: tx("Laporan PDF"), desc: tx("Ringkasan eksekutif + detail bobot, hierarki, & sensitivity (12 hal)"), icon:"file", handler: handlePDFExport },
+    { id:"copy", title: isId ? "Salin Tabel ke Word / Excel" : "Copy Table for Word / Excel", desc: isId ? "Salin tabel bobot kriteria & peringkat alternatif siap tempel ke dokumen skripsi/tesis" : "Copy clean tab-separated weights & ranking tables straight to clipboard", icon:"check", handler: handleCopyAcademicTable },
+    { id:"json", title: tx("Bundle JSON"), desc: tx("Seluruh konfigurasi & hasil — untuk dijalankan ulang di tools lain"), icon:"flask", handler: handleJSONExport },
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-      {opts.map(o => (
-        <Card key={o.id} className="p-4 flex items-start gap-3">
-          <span className="w-10 h-10 grid place-items-center rounded-lg bg-brand-50 dark:bg-brand-950/40 text-brand-600 shrink-0"><Icon name={o.icon}/></span>
-          <div className="flex-1 min-w-0">
-            <div className="text-[14px] font-semibold text-ink-900 dark:text-ink-50">{o.title}</div>
-            <div className="text-[12px] text-ink-500 dark:text-ink-400 leading-snug">{o.desc}</div>
-          </div>
-          <Button
-            size="sm"
-            icon={downloading === o.id ? 'loading' : 'download'}
-            onClick={() => o.handler && o.handler()}
-            disabled={!o.handler || downloading !== null}
-          >
-            {downloading === o.id ? 'Prosesing...' : tx("Unduh")}
-          </Button>
-        </Card>
-      ))}
+    <div className="space-y-3">
+      {copiedMsg && (
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[12.5px] font-medium text-emerald-700 dark:text-emerald-300">
+          {copiedMsg}
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {opts.map(o => (
+          <Card key={o.id} interactive className="p-4 flex items-start gap-3">
+            <span className="w-10 h-10 grid place-items-center rounded-lg bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 shrink-0"><Icon name={o.icon}/></span>
+            <div className="flex-1 min-w-0">
+              <div className="text-[13.5px] font-semibold text-ink-900 dark:text-ink-50">{o.title}</div>
+              <div className="text-[12px] text-ink-500 dark:text-ink-400 leading-snug mt-0.5">{o.desc}</div>
+            </div>
+            <Button
+              size="sm"
+              icon={downloading === o.id ? "loading" : "download"}
+              onClick={() => o.handler && o.handler()}
+              disabled={!o.handler || downloading !== null}
+              data-testid={`export-btn-${o.id}`}
+            >
+              {downloading === o.id ? (isId ? "Memproses..." : "Processing...") : (o.id === "copy" ? (isId ? "Salin" : "Copy") : tx("Unduh"))}
+            </Button>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
-
 function ExpertDiscrepancyTab({ data, expertsData }) {
   useLanguage(); // subscribe so tx() copy re-renders on language change
   if (!data || data.status === 'no_data') {

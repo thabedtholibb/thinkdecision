@@ -587,15 +587,173 @@ function IsmResults({ data, caseData }) {
     }
   };
 
+  const isId = lang === "id";
+  const safeSlug = (caseData?.name || "ISM_MICMAC").replace(/[^a-zA-Z0-9_-]+/g, "_");
+  const dateStr = new Date().toISOString().split("T")[0];
+
+  const exportIsmExcel = () => {
+    const elements = data.elements || [];
+    const p = data.payload || {};
+    const mp = micmac?.payload || {};
+    const levelOf = {};
+    (p.levels || []).forEach((lvl, idx) => {
+      const list = Array.isArray(lvl) ? lvl : (lvl.elements || []);
+      list.forEach(id => { levelOf[String(id)] = idx + 1; });
+    });
+    const micmacById = {};
+    (mp.points || []).forEach(pt => { micmacById[String(pt.id || pt.element_id)] = pt; });
+
+    const summaryRows = [
+      ["Code", isId ? "Elemen / Faktor" : "Element / Factor", "ISM Level", isId ? "Daya Dorong (Driver)" : "Driving Power", isId ? "Ketergantungan (Dependence)" : "Dependence Power", isId ? "Kuadran MICMAC" : "MICMAC Quadrant"],
+      ...elements.map((el, i) => {
+        const pt = micmacById[String(el.id)] || {};
+        return [`E${i + 1}`, el.name, levelOf[String(el.id)] ?? "-", pt.driving ?? pt.y ?? "-", pt.dependence ?? pt.x ?? "-", pt.quadrant || "-"];
+      }),
+    ];
+
+    const ssimRows = [
+      [isId ? "Elemen" : "Element", ...elements.map((_, i) => `E${i + 1}`)],
+      ...elements.map((el, i) => [
+        `E${i + 1} · ${el.name}`,
+        ...elements.map((_, j) => {
+          if (i === j) return "-";
+          const cell = p.ssim?.[i]?.[j] ?? p.consensus_ssim?.[i]?.[j] ?? "";
+          return cell || "";
+        }),
+      ]),
+    ];
+
+    const reachMat = p.final_reachability || p.reachability || [];
+    const reachRows = [
+      [isId ? "Elemen" : "Element", ...elements.map((_, i) => `E${i + 1}`), isId ? "Daya Dorong" : "Driving Power"],
+      ...elements.map((el, i) => {
+        const row = reachMat[i] || [];
+        const drv = row.reduce((s, v) => s + (v ? 1 : 0), 0);
+        return [`E${i + 1} · ${el.name}`, ...elements.map((_, j) => (row[j] ? 1 : 0)), drv];
+      }),
+      [
+        isId ? "Ketergantungan" : "Dependence Power",
+        ...elements.map((_, j) => elements.reduce((s, __, i) => s + (reachMat[i]?.[j] ? 1 : 0), 0)),
+        "",
+      ],
+    ];
+
+    window.downloadExcelWorkbook(`${safeSlug}_ISM_MICMAC_${dateStr}.xls`, [
+      { name: isId ? "Ringkasan & Level" : "Levels & MICMAC", rows: summaryRows },
+      { name: "Consensus SSIM", rows: ssimRows },
+      { name: "Final Reachability", rows: reachRows },
+    ]);
+  };
+
+  const exportDigraphSvg = () => {
+    const svgEl = ref.current?.querySelector('svg[aria-label]');
+    if (!svgEl) return;
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    bg.setAttribute("width", "100%");
+    bg.setAttribute("height", "100%");
+    bg.setAttribute("fill", "#FFFFFF");
+    clone.insertBefore(bg, clone.firstChild);
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${safeSlug}_ISM_Digraph_${dateStr}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportMicmacPng = () => {
+    if (!micmac?.payload) return;
+    const mp = micmac.payload;
+    const elements = data.elements || [];
+    const pts = mp.points || [];
+    const maxVal = Math.max(elements.length, ...pts.map(p => Math.max(p.x ?? p.dependence ?? 0, p.y ?? p.driving ?? 0)), 4);
+    const mid = (mp.boundary ?? (maxVal / 2));
+    const W = 1600, H = 1120, padL = 130, padR = 460, padT = 110, padB = 120;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const sx = v => padL + (v / maxVal) * plotW;
+    const sy = v => padT + plotH - (v / maxVal) * plotH;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#0F172A"; ctx.font = "bold 26px Inter,Segoe UI,Arial,sans-serif";
+    ctx.fillText(`${caseData?.name || "MICMAC"} — MICMAC Quadrant Analysis`, padL, 56);
+    ctx.fillStyle = "#64748B"; ctx.font = "14px Inter,Segoe UI,Arial,sans-serif";
+    ctx.fillText(`Boundary = ${Number(mid).toFixed(1)} · Elements = ${elements.length}`, padL, 84);
+
+    // Plot box & quadrant dividers
+    ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 2; ctx.strokeRect(padL, padT, plotW, plotH);
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = "#64748B"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(sx(mid), padT); ctx.lineTo(sx(mid), padT + plotH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL, sy(mid)); ctx.lineTo(padL + plotW, sy(mid)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Quadrant labels
+    ctx.font = "bold 14px Inter,Segoe UI,Arial,sans-serif"; ctx.fillStyle = "#94A3B8";
+    ctx.fillText("IV · INDEPENDENT (DRIVER)", padL + 16, padT + 28);
+    ctx.fillText("III · LINKAGE", sx(mid) + 16, padT + 28);
+    ctx.fillText("I · AUTONOMOUS", padL + 16, padT + plotH - 16);
+    ctx.fillText("II · DEPENDENT", sx(mid) + 16, padT + plotH - 16);
+
+    // Axis titles
+    ctx.fillStyle = "#334155"; ctx.font = "bold 16px Inter,Segoe UI,Arial,sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(isId ? "Ketergantungan (Dependence Power) →" : "Dependence Power →", padL + plotW / 2, H - 50);
+    ctx.save(); ctx.translate(48, padT + plotH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText(isId ? "Daya Dorong (Driving Power) →" : "Driving Power →", 0, 0); ctx.restore();
+    ctx.textAlign = "left";
+
+    // Points
+    pts.forEach((pt, idx) => {
+      const px = sx(pt.x ?? pt.dependence ?? 0);
+      const py = sy(pt.y ?? pt.driving ?? 0);
+      const col = (MICMAC_QUADRANTS[pt.quadrant] || {}).color || "#4F46E5";
+      ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#0F172A"; ctx.font = "bold 13px Inter,Segoe UI,Arial,sans-serif";
+      ctx.fillText(`E${idx + 1}`, px + 13, py + 4);
+    });
+
+    // Right-side legend of elements
+    const legX = W - padR + 36;
+    ctx.fillStyle = "#0F172A"; ctx.font = "bold 15px Inter,Segoe UI,Arial,sans-serif";
+    ctx.fillText(isId ? "Daftar Elemen" : "Elements", legX, padT + 14);
+    ctx.font = "13px Inter,Segoe UI,Arial,sans-serif";
+    elements.slice(0, 26).forEach((el, idx) => {
+      const y = padT + 44 + idx * 30;
+      const pt = pts[idx] || {};
+      const col = (MICMAC_QUADRANTS[pt.quadrant] || {}).color || "#4F46E5";
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(legX + 6, y - 4, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#1E293B";
+      const label = `E${idx + 1}. ${el.name.length > 34 ? el.name.slice(0, 33) + "…" : el.name}`;
+      ctx.fillText(label, legX + 18, y);
+    });
+
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `${safeSlug}_MICMAC_${dateStr}.png`;
+    a.click();
+  };
+
   const tabs = [{ id: 'ism', label: 'ISM', icon: 'layers' }, micmac && { id: 'micmac', label: 'MICMAC', icon: 'chart' }].filter(Boolean);
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-start justify-between gap-3">
+    <div className="p-6 max-w-[1360px] mx-auto space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl text-ink-900 dark:text-ink-50 mb-1">{caseData?.name}</h1>
           <p className="text-ink-500">{caseData?.description}</p>
         </div>
-        <Button variant="secondary" size="sm" icon="download" onClick={exportPdf} disabled={exporting}>{exporting ? tx('Menyiapkan...') : tx('Ekspor PDF')}</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="sm" icon="grid" onClick={exportIsmExcel} data-testid="ism-export-excel">{isId ? "Ekspor Excel (.xls)" : "Export Excel (.xls)"}</Button>
+          {tab === "ism" && <Button variant="secondary" size="sm" icon="branch" onClick={exportDigraphSvg}>{isId ? "Digraf SVG" : "Digraph SVG"}</Button>}
+          {micmac && <Button variant="secondary" size="sm" icon="eye" onClick={exportMicmacPng}>{isId ? "Kuadran MICMAC (PNG)" : "MICMAC Chart (PNG)"}</Button>}
+          <Button variant="secondary" size="sm" icon="download" onClick={exportPdf} disabled={exporting}>{exporting ? tx('Menyiapkan...') : tx('Ekspor PDF')}</Button>
+        </div>
       </div>
       <Card>
         <div className="flex items-center gap-1 px-2 border-b border-ink-200 dark:border-ink-800 overflow-x-auto" role="tablist">

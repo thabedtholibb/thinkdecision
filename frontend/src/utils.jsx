@@ -320,7 +320,55 @@ function methodMeta(m, list = METHOD_META) {
   return list.find(x => x.code === k) || METHOD_META.find(x => x.code === k) || METHOD_META[0];
 }
 
+
+// ---------- Publication-grade Multi-Sheet Excel Workbook (.xls SpreadsheetML) ----------
+function xmlEscape(val) {
+  return String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function downloadExcelWorkbook(filename, sheets) {
+  const sanitizeSheetName = (name, idx) => {
+    const clean = String(name || `Sheet${idx + 1}`).replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31);
+    return clean || `Sheet${idx + 1}`;
+  };
+  const worksheetsXml = (sheets || []).map((sh, idx) => {
+    const rowsXml = (sh.rows || []).map((row, rIdx) => {
+      const isHeader = sh.headerRows ? sh.headerRows.includes(rIdx) : rIdx === 0;
+      const cellsXml = (row || []).map(cell => {
+        const isNum = typeof cell === "number" && Number.isFinite(cell);
+        const styleAttr = isHeader ? ' ss:StyleID="hdr"' : "";
+        const type = isNum ? "Number" : "String";
+        return `<Cell${styleAttr}><Data ss:Type="${type}">${xmlEscape(isNum ? cell : (cell ?? ""))}</Data></Cell>`;
+      }).join("");
+      return `<Row>${cellsXml}</Row>`;
+    }).join("\n");
+    return `<Worksheet ss:Name="${xmlEscape(sanitizeSheetName(sh.name, idx))}"><Table>${rowsXml}</Table></Worksheet>`;
+  }).join("\n");
+
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<?mso-application progid="Excel.Sheet"?>',
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">',
+    '  <Styles>',
+    '    <Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="11"/></Style>',
+    '    <Style ss:ID="hdr"><Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#4F46E5" ss:Pattern="Solid"/></Style>',
+    '  </Styles>',
+    worksheetsXml,
+    '</Workbook>',
+  ].join("\n");
+
+  const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename.endsWith(".xls") ? filename : `${filename}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 Object.assign(window, {
+  downloadExcelWorkbook,
   RI_TABLE, ahpPriorities, rgmmPriorities, ahpLambdaMax, ahpCRfromMatrix, buildMatrix, calculateCRImpact,
   tfnMul, tfnAdd, tfnInv, fuzzyPriorities,
   aggregateAIJ, aggregateAIP,

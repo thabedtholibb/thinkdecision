@@ -54,6 +54,11 @@ function AppContent() {
   const [route, setRoute] = useState(() => {
     const fromHash = hashToRoute(window.location.hash);
     if (fromHash) return { role: null, ...fromHash };
+    // Desktop app always opens on the Landing (Beranda) screen on fresh launch
+    // instead of restoring a protected screen that bounces to the login page.
+    if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+      return { screen: 'landing', role: null, caseId: null, tab: null };
+    }
     try {
       const saved = JSON.parse(localStorage.getItem('decideai:route') || 'null');
       if (saved && saved.screen) return saved;

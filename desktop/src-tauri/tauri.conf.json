@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Think Decision — Multi-Expert MCDM",
+        "title": "Think Decision",
         "width": 1280,
         "height": 840,
         "minWidth": 960,
