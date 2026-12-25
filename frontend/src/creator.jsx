@@ -358,7 +358,7 @@ function CreatorDashboard({ go, theme, onToggleTheme, onSwitchRole, user, tab })
                       <button
                         key={m.code}
                         type="button"
-                        onClick={() => go({ screen: "wizard" })}
+                        onClick={() => go({ screen: "wizard", method: m.code })}
                         className="w-full p-2.5 rounded-lg border border-transparent hover:border-ink-200/90 dark:hover:border-white/10 hover:bg-ink-50/80 dark:hover:bg-white/[0.04] text-left flex items-center justify-between gap-2 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]"
                       >
                         <div className="min-w-0">
@@ -1166,7 +1166,7 @@ function SettingsView({ user }) {
 // =====================================================
 // Wizard
 // =====================================================
-function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
+function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMethod }) {
   useLanguage(); // subscribe so tx() copy re-renders on language change
   const isEdit = !!caseId;
   const [step, setStep] = useState(0);
@@ -1180,10 +1180,15 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId }) {
     name: '',
     description: '',
     objective: '',
-    method: 'AHP',
+    method: initialMethod || 'AHP',
     deadline: '',
     relation: '',
   });
+  useEffect(() => {
+    if (!caseId && initialMethod) {
+      setInfo(prev => ({ ...prev, method: initialMethod }));
+    }
+  }, [caseId, initialMethod]);
   const methods = useMethods();
   const meta = methodMeta(info.method, methods);
   const isSingle = meta.structure_tier === 'single_tier';

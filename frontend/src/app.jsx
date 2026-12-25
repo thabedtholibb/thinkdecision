@@ -114,7 +114,7 @@ function AppContent() {
   // Only carry them over for same-screen updates (e.g. a toast).
   const nextRoute = (prev, next) => {
     if (!next.screen) return { ...prev, ...next };
-    return { screen: next.screen, role: prev.role, caseId: null, tab: null, ...next };
+    return { screen: next.screen, role: prev.role, caseId: null, tab: null, method: null, ...next };
   };
 
   // Define go first with smooth transition
@@ -204,7 +204,7 @@ function AppContent() {
   };
 
   const theme = isDark ? 'dark' : 'light';
-  const props = { go, theme, onToggleTheme, onSwitchRole, user, caseId: route.caseId, tab: route.tab };
+  const props = { go, theme, onToggleTheme, onSwitchRole, user, caseId: route.caseId, tab: route.tab, initialMethod: route.method };
 
   let view = null;
   if (!authChecked) {
