@@ -86,6 +86,8 @@ async function mockWebApi(page, activeUser = null) {
           success: true,
           data: [
             { code: 'AHP', label: 'AHP', description: 'Analytic Hierarchy Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+            { code: 'ANP', label: 'ANP', description: 'Analytic Network Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
+            { code: 'FUZZY_AHP', label: 'Fuzzy AHP', description: 'Fuzzy Analytic Hierarchy Process', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 },
             { code: 'ISM', label: 'ISM', description: 'Interpretive Structural Modelling', is_selectable: true, structure_tier: 'single_tier', max_elements: 40 },
           ],
         }),
@@ -248,5 +250,25 @@ test.describe('Web Version (DecideAI.html)', () => {
       const afterText = await livePanel.textContent();
       expect(afterText).not.toBe(beforeText);
     }).toPass();
+  });
+
+  test('Quick Launch pre-selects Fuzzy AHP and Use Template pre-fills Wizard fields & hierarchy', async ({ page }) => {
+    await mockWebApi(page, MOCK_CREATOR);
+    await page.goto('/DecideAI.html#/dashboard');
+    await expect(page.getByTestId('creator-command-center')).toBeVisible({ timeout: 15000 });
+
+    // 1. Click Fuzzy AHP in Quick Launch Method -> radio must be pre-selected
+    await page.getByRole('button', { name: /Fuzzy AHP \(TFN\)/i }).click();
+    await expect(page.locator('h1')).toContainText(/Create New Case/i);
+    await expect(page.locator('input[type="radio"]:checked').locator('..')).toContainText(/Fuzzy AHP/i);
+
+    // 2. Go to Template Library -> click Use Template on ERP -> fields & Step 2 criteria must be pre-filled
+    await page.locator('aside').getByRole('button', { name: /Template Library/i }).click();
+    await page.getByTestId('use-template-erp').click();
+    await expect(page.locator('h1')).toContainText(/Create New Case/i);
+    await expect(page.locator('input').first()).toHaveValue(/ERP/i);
+    await page.getByRole('button', { name: /Next/i }).click();
+    await expect(page.getByText(/Step 2 of 4/i)).toBeVisible();
+    await expect(page.locator('input[value="Total Cost of Ownership"]')).toBeVisible();
   });
 });

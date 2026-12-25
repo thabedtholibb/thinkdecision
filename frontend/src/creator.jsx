@@ -1365,12 +1365,39 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
 
   useEffect(() => {
     if (!caseId) {
-      // New-case mode: blank out any state left from a previously edited case.
-      // Without this, navigating to "create" from within the wizard (same
-      // screen, no remount) would keep the old case's fields on screen.
-      setInfo({ name: '', description: '', objective: '', method: 'AHP', deadline: '', relation: '' });
-      setCrits([]);
-      setAlts([]);
+      // New-case mode: populate from initialTemplate or initialMethod if provided,
+      // otherwise blank out any state left from a previously edited case.
+      if (initialTemplate) {
+        setInfo({
+          name: initialTemplate.title || '',
+          description: initialTemplate.description || '',
+          objective: initialTemplate.objective || '',
+          method: normMethod(initialTemplate.method) || 'AHP',
+          deadline: defaultFutureDeadline(),
+          relation: initialTemplate.relation || '',
+        });
+        setCrits((initialTemplate.criteria || []).map((name, i) => ({
+          id: `tpl-c-${i + 1}`,
+          name,
+          desc: '',
+          subs: [],
+        })));
+        setAlts((initialTemplate.alternatives || []).map((name, i) => ({
+          id: `tpl-a-${i + 1}`,
+          name,
+        })));
+      } else {
+        setInfo({
+          name: '',
+          description: '',
+          objective: '',
+          method: normMethod(initialMethod) || 'AHP',
+          deadline: '',
+          relation: '',
+        });
+        setCrits([]);
+        setAlts([]);
+      }
       setDeps([]);
       setExperts([]);
       setCaseStatus(null);
@@ -1420,7 +1447,7 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
         setLoadingCase(false);
       }
     })();
-  }, [caseId]);
+  }, [caseId, initialMethod, initialTemplate]);
 
   // Real-time validation with debounce
   const validateField = window.debounce((fieldName, value) => {
@@ -1614,12 +1641,8 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
   return (
     <div className="flex min-h-screen bg-ink-50 dark:bg-ink-950">
       <Sidebar items={CREATOR_NAV} active="cases" onChange={(item) => {
-        switch(item) {
-          case 'dashboard': go({ screen: 'creator-dashboard' }); break;
-          case 'cases': go({ screen: 'creator-dashboard' }); break;
-          case 'experts': go({ screen: 'creator-dashboard', tab: 'experts' }); break;
-          case 'notifications': go({ screen: 'creator-dashboard', tab: 'notifications' }); break;
-        }
+        if (item === 'help') go({ screen: 'creator-tutorial' });
+        else go({ screen: 'creator-dashboard', tab: item });
       }}/>
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar
@@ -2884,12 +2907,8 @@ function CreatorResults({ go, theme, onToggleTheme, onSwitchRole, user, caseId }
   return (
     <div className="flex min-h-screen bg-ink-50 dark:bg-ink-950">
       <Sidebar items={CREATOR_NAV} active="cases" onChange={(item) => {
-        switch(item) {
-          case 'dashboard': go({ screen: 'creator-dashboard' }); break;
-          case 'cases': go({ screen: 'creator-dashboard' }); break;
-          case 'experts': go({ screen: 'creator-dashboard', tab: 'experts' }); break;
-          case 'notifications': go({ screen: 'creator-dashboard', tab: 'notifications' }); break;
-        }
+        if (item === 'help') go({ screen: 'creator-tutorial' });
+        else go({ screen: 'creator-dashboard', tab: item });
       }}/>
       <div className="flex-1 min-w-0">
         <TopBar
