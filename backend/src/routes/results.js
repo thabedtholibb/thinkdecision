@@ -42,9 +42,9 @@ const assertRankingMethod = (method, analysisLabel) => {
 // ISM: computed on read from submitted 'structure' judgments.
 const buildIsmResult = async (caseData) => {
   const caseId = caseData.id;
-  const [{ data: elements }, { data: experts }, { data: rows }, { data: cfgRow }] = await Promise.all([
+  const [{ data: elements }, experts, { data: rows }, { data: cfgRow }] = await Promise.all([
     supabase.from('criteria').select('id,name').eq('case_id', caseId).order('id'),
-    supabase.from('case_experts').select('expert_id, weight, status, users(name)').eq('case_id', caseId),
+    caseService.fetchCaseExpertsWithUsers(caseId),
     supabase.from('judgments').select('expert_id, matrix, matrix_order')
       .eq('case_id', caseId).eq('level_id', ism.LEVEL_ID).eq('submitted', true),
     // method_config only exists after migration 2025100107 (error -> null).
@@ -193,16 +193,8 @@ router.get('/:caseId', authenticate, asyncHandler(async (req, res) => {
       });
     }
 
-    // Get all experts for this case (we'll filter by who has judgments)
-    const { data: allExpertDetails } = await supabase
-      .from('case_experts')
-      .select(`
-        expert_id,
-        weight,
-        status,
-        users(id, name, email)
-      `)
-      .eq('case_id', caseId);
+    // Get all experts for this case (plain query — avoids PGRST201 embed error)
+    const allExpertDetails = await caseService.fetchCaseExpertsWithUsers(caseId);
 
     // Filter to only experts who have submitted judgments
     const completedExperts = (allExpertDetails || []).filter(e =>
@@ -416,16 +408,7 @@ router.post('/:caseId/sensitivity', authenticate, validate(sensitivitySchema), a
       .eq('case_id', caseId);
 
     // Get completed experts and their judgments
-    const { data: completedExperts } = await supabase
-      .from('case_experts')
-      .select(`
-        expert_id,
-        weight,
-        status,
-        users(id, name, email)
-      `)
-      .eq('case_id', caseId)
-      .eq('status', 'completed');
+    const completedExperts = await caseService.fetchCaseExpertsWithUsers(caseId, { onlyCompleted: true });
 
     const { data: judgments } = await supabase
       .from('judgments')
@@ -569,16 +552,7 @@ router.get('/:caseId/discrepancy', authenticate, asyncHandler(async (req, res) =
     console.log('[Discrepancy] Fetching expert discrepancy for case:', caseId);
 
     // Get completed experts with their data
-    const { data: completedExperts } = await supabase
-      .from('case_experts')
-      .select(`
-        expert_id,
-        weight,
-        status,
-        users(id, name, email)
-      `)
-      .eq('case_id', caseId)
-      .eq('status', 'completed');
+    const completedExperts = await caseService.fetchCaseExpertsWithUsers(caseId, { onlyCompleted: true });
 
     if (!completedExperts || completedExperts.length === 0) {
       return res.json({

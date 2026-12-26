@@ -130,6 +130,27 @@ const insertDependencies = async (caseId, dependencies, critIdMap) => {
 // opts.locked (true once any judgment is submitted for the case) blocks
 // weight changes to existing experts — alpha_e must not move after the
 // creator has seen results computed under the old weights.
+// Plain queries instead of PostgREST embeds: multiple FKs between cases/
+// case_experts/users cause PGRST201 (300 Multiple Choices) on embeds.
+const fetchCaseExpertsWithUsers = async (caseId, { onlyCompleted = false } = {}) => {
+  let q = supabase.from('case_experts').select('expert_id, weight, status, cr').eq('case_id', caseId);
+  if (onlyCompleted) q = q.eq('status', 'completed');
+  const { data: rows, error } = await q;
+  if (error) throw error;
+  const list = rows || [];
+  if (list.length === 0) return [];
+  const ids = [...new Set(list.map((r) => r.expert_id).filter(Boolean))];
+  const { data: usersRows, error: uErr } = await supabase
+    .from('users')
+    .select('id, name, email, role, institution')
+    .in('id', ids);
+  if (uErr) throw uErr;
+  const userById = new Map((usersRows || []).map((u) => [u.id, u]));
+  return list.map((r) => ({
+    ...r,
+    users: userById.get(r.expert_id) || null,
+  }));
+};
 const syncExperts = async (caseId, expertsList, opts = {}) => {
   const { locked = false, userId = null, ip = null, ua = null } = opts;
   const invitedExperts = [];
@@ -139,11 +160,12 @@ const syncExperts = async (caseId, expertsList, opts = {}) => {
     weight: e.weight || 1.0,
   })).filter((e) => e.email);
 
-  const { data: current } = await supabase
-    .from('case_experts')
-    .select('expert_id, weight, users!inner(id, email)')
-    .eq('case_id', caseId);
-  const currentByEmail = new Map((current || []).map((r) => [String(r.users.email).toLowerCase(), r]));
+  const current = await fetchCaseExpertsWithUsers(caseId);
+  const currentByEmail = new Map(
+    (current || [])
+      .filter((r) => r.users?.email)
+      .map((r) => [String(r.users.email).toLowerCase(), r])
+  );
 
   // Removals (only when the expert never submitted)
   for (const [email, row] of currentByEmail) {
@@ -427,20 +449,30 @@ const getCases = async (creatorId, filters = {}, limit = 20, offset = 0) => {
   if (error) throw error;
   if (!data || data.length === 0) return [];
 
-  // Single roundtrip: embed children counts instead of 3 queries per case
-  // (previously 1 + 3N queries — 151 roundtrips for a 50-case page).
-  const { data: embedded, error: embError } = await supabase
-    .from('cases')
-    .select('id, case_experts(expert_id, status), criteria(id), alternatives(id)')
-    .in('id', (data || []).map((c) => c.id));
+  // Batch-load child counts with 3 plain queries (avoids PostgREST PGRST201
+  // when multiple foreign keys exist between cases and case_experts).
+  const caseIds = (data || []).map((c) => c.id);
+  const [ceRes, critRes, altRes] = await Promise.all([
+    supabase.from('case_experts').select('case_id, expert_id, status').in('case_id', caseIds),
+    supabase.from('criteria').select('case_id, id').in('case_id', caseIds),
+    supabase.from('alternatives').select('case_id, id').in('case_id', caseIds),
+  ]);
+  if (ceRes.error) throw ceRes.error;
+  if (critRes.error) throw critRes.error;
+  if (altRes.error) throw altRes.error;
 
-  if (embError) throw embError;
-
-  const byId = new Map((embedded || []).map((c) => [c.id, c]));
+  const expertsByCase = new Map();
+  (ceRes.data || []).forEach((row) => {
+    if (!expertsByCase.has(row.case_id)) expertsByCase.set(row.case_id, []);
+    expertsByCase.get(row.case_id).push(row);
+  });
+  const critCountByCase = new Map();
+  (critRes.data || []).forEach((row) => critCountByCase.set(row.case_id, (critCountByCase.get(row.case_id) || 0) + 1));
+  const altCountByCase = new Map();
+  (altRes.data || []).forEach((row) => altCountByCase.set(row.case_id, (altCountByCase.get(row.case_id) || 0) + 1));
 
   return (data || []).map((caseRecord) => {
-    const emb = byId.get(caseRecord.id) || {};
-    const experts = emb.case_experts || [];
+    const experts = expertsByCase.get(caseRecord.id) || [];
     const completedExperts = experts.filter((e) => e.status === 'completed').length;
     const totalExperts = experts.length;
     return {
@@ -448,8 +480,10 @@ const getCases = async (creatorId, filters = {}, limit = 20, offset = 0) => {
       method: methods.normalizeCode(caseRecord.method),
       status: resolveCaseStatus(caseRecord.status, experts, caseRecord.published_at),
       expertsCount: totalExperts,
-      criteriaCount: (emb.criteria || []).length,
-      alternativesCount: (emb.alternatives || []).length,
+      totalExperts,
+      completedExperts,
+      criteriaCount: critCountByCase.get(caseRecord.id) || 0,
+      alternativesCount: altCountByCase.get(caseRecord.id) || 0,
       progress: totalExperts > 0 ? Math.round((completedExperts / totalExperts) * 100) : 0,
     };
   });
@@ -517,10 +551,10 @@ const getCaseById = async (caseId, userId) => {
   // reads keep their existing unordered query untouched.
   let criteriaQuery = supabase.from('criteria').select('id,case_id,parent_criteria_id,name,description,level').eq('case_id', caseId);
   if (isStructural(caseRecord.method)) criteriaQuery = criteriaQuery.order('id');
-  const [criteria, alternatives, experts, dependencies] = await Promise.all([
+  const [criteria, alternatives, expertsList, dependencies] = await Promise.all([
     criteriaQuery,
     supabase.from('alternatives').select('id,case_id,name').eq('case_id', caseId),
-    supabase.from('case_experts').select('expert_id,status,weight,users(id,name,email,role,institution)').eq('case_id', caseId),
+    fetchCaseExpertsWithUsers(caseId),
     supabase.from('dependencies').select('id,case_id,from_criteria_id,to_criteria_id').eq('case_id', caseId),
   ]);
 
@@ -528,11 +562,11 @@ const getCaseById = async (caseId, userId) => {
     ...caseRecord,
     method: methods.normalizeCode(caseRecord.method),
     method_config: caseRecord.method_config || {},
-    status: resolveCaseStatus(caseRecord.status, experts.data || [], caseRecord.published_at),
+    status: resolveCaseStatus(caseRecord.status, expertsList || [], caseRecord.published_at),
     goal: caseRecord.goal_name ? { name: caseRecord.goal_name } : null,
     criteria: criteria.data || [],
     alternatives: alternatives.data || [],
-    experts: experts.data || [],
+    experts: expertsList || [],
     dependencies: dependencies.data || [],
   };
 };
@@ -713,6 +747,7 @@ const restoreCase = async (caseId, userId, meta = {}) => {
 };
 
 module.exports = {
+  fetchCaseExpertsWithUsers,
   createCase,
   updateCase,
   getCases,

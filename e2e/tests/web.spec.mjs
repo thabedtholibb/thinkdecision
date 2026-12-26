@@ -271,4 +271,103 @@ test.describe('Web Version (DecideAI.html)', () => {
     await expect(page.getByText(/Step 2 of 4/i)).toBeVisible();
     await expect(page.locator('input[value="Total Cost of Ownership"]')).toBeVisible();
   });
+
+  test('Manual Entry publish saves facilitator judgments and immediately displays aggregated results & case history', async ({ page }) => {
+    let facilitatorCalled = 0;
+    const savedCases = [...MOCK_CASES];
+    await page.route('**/api/v1/**', async (route) => {
+      const url = route.request().url();
+      const method = route.request().method();
+      if (url.endsWith('/users/me')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: MOCK_CREATOR }) });
+      if (url.endsWith('/methods')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [{ code: 'AHP', label: 'AHP', description: 'AHP', is_selectable: true, structure_tier: 'two_tier', max_elements: 20 }] }) });
+      if (url.endsWith('/experts') && method === 'POST') return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ success: true, data: { id: 'exp-manual-1', name: 'Dr. Manual', email: 'dr.manual@manual.thinkdecision.app' } }) });
+      if (url.endsWith('/cases/publish') && method === 'POST') {
+        const body = route.request().postDataJSON();
+        const created = {
+          id: 'case-manual-99',
+          name: body.name,
+          description: body.description || '',
+          method: 'AHP',
+          status: 'active',
+          deadline: body.deadline,
+          criteria: (body.criteria || []).map((c, i) => ({ id: `db-c-${i}`, name: c.name, level: 1 })),
+          alternatives: (body.alternatives || []).map((a, i) => ({ id: `db-a-${i}`, name: a.name })),
+          experts: (body.experts || []).map((e, i) => ({ expert_id: `exp-manual-${i + 1}`, weight: 1, status: 'invited', users: { id: `exp-manual-${i + 1}`, name: e.name, email: e.email } })),
+          expertsCount: (body.experts || []).length,
+          totalExperts: (body.experts || []).length,
+          completedExperts: (body.experts || []).length,
+          progress: 100,
+        };
+        savedCases.unshift(created);
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ success: true, data: created, invited: (body.experts || []).map(e => e.email), failed: [] }) });
+      }
+      if (url.includes('/facilitator-judgments') && method === 'POST') {
+        facilitatorCalled++;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { levelsSaved: 3, avgCr: 0.02, entryMode: 'facilitator_entered' } }) });
+      }
+      if (url.endsWith('/cases/case-manual-99') && method === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: savedCases[0] }) });
+      }
+      if (url.includes('/results/case-manual-99')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            status: facilitatorCalled > 0 ? 'completed' : 'waiting',
+            data: {
+              caseId: 'case-manual-99',
+              caseName: 'Manual Publish E2E',
+              method: 'AHP',
+              totalExperts: 1,
+              completedExperts: facilitatorCalled > 0 ? 1 : 0,
+              consistencyRatio: 0.02,
+              criteriaWeights: [{ id: 'db-c-0', name: 'Cost', weight: 0.75 }, { id: 'db-c-1', name: 'Quality', weight: 0.25 }],
+              alternativeScores: [{ id: 'db-a-0', name: 'Option A', score: 0.68 }, { id: 'db-a-1', name: 'Option B', score: 0.32 }],
+              recommendation: { id: 'db-a-0', name: 'Option A', score: 0.68 },
+              experts: [{ id: 'exp-manual-1', name: 'Dr. Manual', cr: 0.02, status: 'completed' }],
+            },
+          }),
+        });
+      }
+      if (url.includes('/cases') && method === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: savedCases }) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto('/DecideAI.html#/cases/new');
+    await expect(page.locator('h1')).toContainText(/Create New Case/i, { timeout: 15000 });
+    await page.locator('input').first().fill('Manual Publish E2E');
+    const dtInput = page.locator('input[type="datetime-local"], input[type="date"]').first();
+    await dtInput.fill((await dtInput.getAttribute('type')) === 'datetime-local' ? '2027-12-31T23:59' : '2027-12-31');
+    await page.getByRole('button', { name: /Next/i }).click();
+
+    await page.getByRole('button', { name: /Add Criterion/i }).click();
+    await page.getByRole('button', { name: /Add Criterion/i }).click();
+    await page.getByRole('button', { name: /Add Alternative/i }).click();
+    await page.getByRole('button', { name: /Add Alternative/i }).click();
+    await page.getByRole('button', { name: /Next/i }).click();
+
+    await page.getByTestId('wizard-mode-manual').click();
+    await page.getByTestId('direct-expert-name').fill('Dr. Manual');
+    await page.getByTestId('btn-add-direct-expert').click();
+    await page.getByTestId('direct-scale-right-0-1-5').click();
+    await page.getByRole('button', { name: /Next/i }).click();
+
+    // Publish
+    await page.getByRole('button', { name: /Publish to 1 Expert|Save & View Results/i }).click();
+    await page.getByRole('button', { name: /Publish Now|Save & View Results/i }).last().click();
+
+    // Must save facilitator judgments and immediately show aggregated results (NOT Waiting!)
+    await expect(page).toHaveURL(/#\/cases\/case-manual-99\/results$/, { timeout: 10000 });
+    expect(facilitatorCalled).toBe(1);
+    await expect(page.getByText(/Option A/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Waiting for Expert Judgments/i)).toBeHidden();
+
+    // Navigate back to My Cases -> newly published case must appear in history!
+    await page.locator('aside').getByRole('button', { name: /My Cases/i }).click();
+    await expect(page).toHaveURL(/#\/cases$/, { timeout: 10000 });
+    await expect(page.getByText('Manual Publish E2E').first()).toBeVisible({ timeout: 10000 });
+  });
 });

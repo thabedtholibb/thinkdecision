@@ -2332,6 +2332,8 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
               const caseId = response.data?.id;
 
               // If Creator entered manual judgments in Step 3, persist them via facilitator endpoint
+              let manualSavedCount = 0;
+              let manualSaveError = null;
               if (caseId && entryMode === "manual" && Object.keys(manualJudgments).length > 0 && window.casesService?.saveFacilitatorJudgments) {
                 try {
                   const detailRes = await window.casesService.getCaseById(caseId);
@@ -2346,7 +2348,7 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
                     const expertId = se.expert_id || se.id;
                     if (!expertId) continue;
                     const judgmentsByLevel = savedLevels.map((slv, idx) => {
-                      const dlv = draftLevels[idx] || slv;
+                      const dlv = draftLevels.find(d => d.levelId === slv.levelId || d.label === slv.label) || draftLevels[idx] || slv;
                       if (slv.isIsm) {
                         return { levelId: slv.levelId, matrix: entry.ismMap || {}, matrixOrder: slv.items.map(x => x.id) };
                       }
@@ -2359,21 +2361,24 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
                       notes: entry.notes || "",
                       submit: true,
                     });
+                    manualSavedCount++;
                   }
                 } catch (facErr) {
                   console.error("Failed saving manual wizard judgments:", facErr);
+                  manualSaveError = facErr?.message || String(facErr);
                 }
               }
               const invited = response.invited || response.data?.invited || [];
               const failed = response.failed || response.data?.failed || [];
 
-              // Handle invitation feedback. Failures mean the email has no
-              // registered account yet; surface the addresses instead of a
-              // generic "some invitations failed".
-              let toastObj = {
-                message: `${tx('Kasus berhasil dipublikasikan ke')} ${invited.length} ${tx('pakar!')}`,
-                type: 'success',
-              };
+              let toastObj = entryMode === "manual"
+                ? (manualSaveError
+                    ? { message: `Kasus tersimpan, tetapi gagal menyimpan penilaian manual: ${manualSaveError}`, type: "error" }
+                    : { message: `${tx("Kasus & penilaian manual")} (${manualSavedCount} ${tx("pakar")}) ${tx("berhasil disimpan!")}`, type: "success" })
+                : {
+                    message: `${tx('Kasus berhasil dipublikasikan ke')} ${invited.length} ${tx('pakar!')}`,
+                    type: 'success',
+                  };
               if (failed.length > 0) {
                 toastObj = {
                   message: `${tx('Kasus dipublikasikan, tetapi undangan gagal untuk:')} ${failed.join(', ')}`,
