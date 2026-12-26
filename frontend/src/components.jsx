@@ -44,6 +44,7 @@ function Icon({ name, className = "w-4 h-4", strokeWidth = 1.8 }) {
     minus:       <><path d="M5 12h14" {...p}/></>,
     check:       <><path d="M5 13l4 4L19 7" {...p}/></>,
     x:           <><path d="M6 6l12 12M18 6L6 18" {...p}/></>,
+    close:       <><path d="M6 6l12 12M18 6L6 18" {...p}/></>,
     bell:        <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9zM10 21a2 2 0 0 0 4 0" {...p}/></>,
     user:        <><circle cx="12" cy="8" r="4" {...p}/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" {...p}/></>,
     users:       <><circle cx="9" cy="8" r="3.5" {...p}/><path d="M2 20c1-3.5 4-5 7-5s6 1.5 7 5" {...p}/><circle cx="17" cy="9" r="2.8" {...p}/><path d="M14 15c2 0 5 1 6.5 4" {...p}/></>,

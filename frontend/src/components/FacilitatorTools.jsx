@@ -887,8 +887,8 @@ function WizardDirectEntry({ draftCase, experts, setExperts, manualJudgments, se
                       <span>{exp.name}</span>
                       {weighting && <span className="font-mono-num text-[11px] opacity-80">({(exp.weight || 1).toFixed(1)}x)</span>}
                     </button>
-                    <button type="button" onClick={() => removeManualExpert(exp.email)} className="w-5 h-5 grid place-items-center rounded hover:bg-black/15" title={isId ? "Hapus pakar" : "Remove expert"}>
-                      <Icon name="close" className="w-3 h-3" />
+                    <button type="button" onClick={() => removeManualExpert(exp.email)} className={classNames("w-5 h-5 grid place-items-center rounded-md transition-[background-color,color] duration-150", isSel ? "text-white bg-white/20 hover:bg-rose-500" : "text-ink-500 dark:text-ink-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40")} title={isId ? "Hapus pakar" : "Remove expert"}>
+                      <Icon name="x" className="w-3.5 h-3.5" strokeWidth={2.4} />
                     </button>
                   </div>
                 );
