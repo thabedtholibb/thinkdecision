@@ -355,9 +355,11 @@ test.describe('Web Version (DecideAI.html)', () => {
     await page.getByTestId('direct-scale-right-0-1-5').click();
     await page.getByRole('button', { name: /Next/i }).click();
 
-    // Publish
-    await page.getByRole('button', { name: /Publish to 1 Expert|Save & View Results/i }).click();
-    await page.getByRole('button', { name: /Publish Now|Save & View Results/i }).last().click();
+    // Publish (Manual Entry button should read "Publish", NOT "Publish to N Expert")
+    const pubBtn = page.getByTestId('btn-wizard-publish');
+    await expect(pubBtn).toHaveText(/^Publish$/i);
+    await pubBtn.click();
+    await page.getByRole('button', { name: /Publish Now/i }).last().click();
 
     // Must save facilitator judgments and immediately show aggregated results (NOT Waiting!)
     await expect(page).toHaveURL(/#\/cases\/case-manual-99\/results$/, { timeout: 10000 });

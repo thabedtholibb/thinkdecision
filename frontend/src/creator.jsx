@@ -2238,8 +2238,8 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
                     <Button variant="secondary" size="sm" icon="save" disabled={saving} onClick={saveDraft}>
                       {saving ? tx('Menyimpan...') : tx('Simpan Draft')}
                     </Button>
-                    <Button size="sm" icon="send" onClick={() => setShowPublishConfirm(true)} className="relative">
-                     {tx("Publikasikan ke")} {experts.length} {tx("Pakar")}
+                    <Button size="sm" icon="send" onClick={() => setShowPublishConfirm(true)} className="relative" data-testid="btn-wizard-publish">
+                     {entryMode === 'manual' ? (window.__DECIDEAI_LANG__ === 'id' ? 'Publikasikan' : 'Publish') : <>{tx("Publikasikan ke")} {experts.length} {tx("Pakar")}</>}
                     </Button>
                   </>
                 )
@@ -2295,7 +2295,7 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
 
       {/* Publish confirmation modal */}
       <Modal open={showPublishConfirm} onClose={() => setShowPublishConfirm(false)} size="md"
-        title={tx("Publikasikan Kasus ke Pakar?")}
+        title={entryMode === 'manual' ? (window.__DECIDEAI_LANG__ === 'id' ? 'Publikasikan Kasus?' : 'Publish Case?') : tx("Publikasikan Kasus ke Pakar?")}
         footer={<>
           <Button variant="ghost" onClick={() => setShowPublishConfirm(false)}>{tx("Batal")}</Button>
           <Button icon="send" onClick={async () => {
@@ -2403,7 +2403,13 @@ function CaseWizard({ go, theme, onToggleTheme, onSwitchRole, caseId, initialMet
         <div className="space-y-4">
           <div className="rounded-lg border border-blue-200/60 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 p-4">
             <p className="text-[13px] text-blue-900/90 dark:text-blue-200/90 leading-relaxed">
-             {tx("Kasus")} <b>"{info.name}"</b> {tx("akan dipublikasikan dan undangan akan dikirim ke")} <b>{experts.length} {tx('pakar')}</b> {tx("dengan deadline")} <b>{info.deadline}</b>.
+             {entryMode === 'manual' ? (
+               window.__DECIDEAI_LANG__ === 'id'
+                 ? <>Kasus <b>"{info.name}"</b> beserta penilaian manual dari <b>{experts.length} pakar</b> akan disimpan dan langsung menampilkan hasil agregasi.</>
+                 : <>Case <b>"{info.name}"</b> along with manual judgments from <b>{experts.length} expert(s)</b> will be saved and immediately display the aggregated results.</>
+             ) : (
+               <>{tx("Kasus")} <b>"{info.name}"</b> {tx("akan dipublikasikan dan undangan akan dikirim ke")} <b>{experts.length} {tx('pakar')}</b> {tx("dengan deadline")} <b>{info.deadline}</b>.</>
+             )}
             </p>
           </div>
           <div className="space-y-3">
